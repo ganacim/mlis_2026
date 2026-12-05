@@ -53,8 +53,10 @@ def resumo(vp: int, fp: int, fn: int, vn: int) -> dict:
     }
 
 
-def medir(previsao: np.ndarray, referencia: np.ndarray) -> dict:
-    """Métricas num só recorte."""
+def medir(previsao: np.ndarray, referencia: np.ndarray, valido: np.ndarray | None = None) -> dict:
+    """Métricas num só recorte. Se `valido` for dado, só contam os píxeis onde é True."""
+    if valido is not None:
+        previsao, referencia = np.asarray(previsao)[valido], np.asarray(referencia)[valido]
     return resumo(*contagens(previsao, referencia))
 
 
@@ -85,10 +87,31 @@ def avaliar(prever, particao: str = "val", limite: int | None = None, progresso:
     return out
 
 
+def avaliar_agua(prever, particao: str = "val", progresso: bool = True) -> dict:
+    """Como `avaliar`, mas no Sen1Floods11: `prever(img)` recebe as 13 bandas e devolve
+    um array booleano (512, 512), True = água. Os píxeis sem dados (−1) não contam."""
+    from .dados import iterar_agua, recortes_agua
+
+    n = len(recortes_agua(particao))
+    tot = np.zeros(4, np.int64)
+    itens = iterar_agua(particao)
+    if progresso:
+        from tqdm.auto import tqdm
+
+        itens = tqdm(itens, total=n, desc=f"a avaliar ({particao})", leave=False)
+    for _, img, m in itens:
+        v = m >= 0
+        tot += contagens(np.asarray(prever(img))[v], (m == 1)[v])
+    out = resumo(*map(int, tot))
+    out["recortes"] = n
+    return out
+
+
 class Placar:
     """Guarda os resultados de cada regra e desenha-os como nos slides (IoU e Dice de campo)."""
 
-    def __init__(self):
+    def __init__(self, classe: str = "campo"):
+        self.classe = classe
         self.linhas: dict[str, dict] = {}
 
     def juntar(self, nome: str, resultado: dict) -> None:
@@ -110,8 +133,8 @@ class Placar:
         dice_ = [self.linhas[k]["Dice"] for k in nomes]
         y = np.arange(len(nomes))[::-1]
         fig, ax = plt.subplots(figsize=(8, 0.55 * len(nomes) + 1))
-        ax.barh(y + 0.18, iou_, 0.36, color="#56A998", label="IoU de campo")
-        ax.barh(y - 0.18, dice_, 0.36, color="#3289CD", label="Dice de campo")
+        ax.barh(y + 0.18, iou_, 0.36, color="#56A998", label=f"IoU de {self.classe}")
+        ax.barh(y - 0.18, dice_, 0.36, color="#3289CD", label=f"Dice de {self.classe}")
         for yi, v, w in zip(y, iou_, dice_):
             ax.text(v + 0.01, yi + 0.18, f"{v:.2f}".replace(".", ","), va="center", fontsize=9)
             ax.text(w + 0.01, yi - 0.18, f"{w:.2f}".replace(".", ","), va="center", fontsize=9)

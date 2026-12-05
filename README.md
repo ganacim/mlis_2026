@@ -37,10 +37,11 @@ pip install -r requirements.txt
 ```bash
 python baixar_dados.py --particoes val test   # chega para o Dia 1 (~400 recortes, ~0,5 GB)
 python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 3
+python baixar_dados.py --agua --particoes val test   # água (Sen1Floods11, ~180 recortes, ~0,4 GB): extra do Dia 1
 ```
 
 O script pode ser interrompido e repetido: o que já está baixado não volta a ser baixado.
-Os ficheiros ficam em `dados/ftw/`.
+Os ficheiros ficam em `dados/ftw/` e `dados/sen1floods11/`.
 
 ## 3. Verificar
 
@@ -68,6 +69,7 @@ Depois volta a correr o notebook de verificação: a última parte diz se o PyTo
 ```
 baixar_dados.py        baixa os recortes do curso da fonte oficial
 dados/recortes.csv     a lista dos recortes do curso (país, recorte, partição: train / val / test)
+dados/sen1floods11.csv a lista dos recortes de água (Sen1Floods11, partições oficiais)
 mlsi/                  a biblioteca do curso
   dados.py             ler recortes e percorrer partições
   visual.py            cor verdadeira, falsa cor, máscaras, mapa de erros
@@ -85,5 +87,9 @@ for Global Agricultural Field Boundary Segmentation* (2024), disponível em
 [source.coop/kerner-lab/fields-of-the-world](https://source.coop/kerner-lab/fields-of-the-world).
 As imagens são do Sentinel-2 (programa Copernicus, ESA). A licença das máscaras varia por país; algumas (por exemplo,
 Portugal e África do Sul) só permitem uso não comercial. Aqui são usadas só para fins educativos.
+
+Os recortes de água são do **Sen1Floods11**: D. Bonafilia et al., *Sen1Floods11: a georeferenced dataset to train
+and test deep learning flood algorithms for Sentinel-1*, CVPR Workshops (2020),
+[github.com/cloudtostreet/Sen1Floods11](https://github.com/cloudtostreet/Sen1Floods11), licença CC-BY-4.0.
 
 O código deste repositório está em domínio público (CC0, ver `LICENSE`).

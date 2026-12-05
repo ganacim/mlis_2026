@@ -17,9 +17,14 @@ def realce(x: np.ndarray, lo=None, hi=None) -> np.ndarray:
     return np.clip((x - lo) / (hi - lo), 0, 1)
 
 
-def rgb(img: np.ndarray) -> np.ndarray:
-    """Cor verdadeira: bandas B04, B03, B02 → (256, 256, 3) pronto para imshow."""
-    return np.moveaxis(realce(img[[0, 1, 2]]), 0, -1)
+def rgb(img: np.ndarray, bandas=(0, 1, 2), por_banda: bool = False) -> np.ndarray:
+    """Cor verdadeira: bandas B04, B03, B02 → (H, W, 3) pronto para imshow.
+
+    No Sen1Floods11 (13 bandas) usa bandas=(3, 2, 1), por_banda=True: as imagens têm bruma
+    (topo da atmosfera) e ficam azuladas se as três bandas forem esticadas juntas."""
+    if por_banda:
+        return np.stack([realce(img[k]) for k in bandas], -1)
+    return np.moveaxis(realce(img[list(bandas)]), 0, -1)
 
 
 def falsa_cor(img: np.ndarray) -> np.ndarray:

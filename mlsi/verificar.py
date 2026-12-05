@@ -96,3 +96,16 @@ def kmeans(f) -> None:
     assert _perto(J, custos[-1], 1e-6 * J), "o último custo deve ser a soma das distâncias ao quadrado aos centros finais"
     assert len(np.unique(rotulos)) == 3, "com estes três grupos bem separados, cada um deve ficar com o seu centro"
     _ok(f"k-means correto: J desceu de {custos[0]:.1f} para {custos[-1]:.1f} em {len(custos)} iterações")
+
+
+def ndwi(f) -> None:
+    img = np.zeros((13, 2, 2), np.float32)
+    img[2] = [[3000, 500], [1000, 0]]  # B03, verde
+    img[7] = [[1000, 500], [3000, 0]]  # B08, infravermelho próximo
+    v = np.asarray(f(img))
+    assert v.shape == (2, 2), f"o NDWI deve ter forma (2, 2) para uma imagem (13, 2, 2), não {v.shape}"
+    assert _perto(v[1, 0], -0.5), "usa o B08 (índice 7) e o B03 (índice 2): com verde 1000 e infravermelho 3000 dá −0,5"
+    assert _perto(v[0, 0], 0.5), f"NDWI com verde 3000 e infravermelho 1000 deve ser 0,5, deu {v[0, 0]}"
+    assert _perto(v[0, 1], 0.0), "com verde = infravermelho o NDWI deve ser 0"
+    assert np.isfinite(v[1, 1]), "num píxel com tudo a zero o NDWI não pode dar nan: evita dividir por zero"
+    _ok("NDWI correto")
