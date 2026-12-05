@@ -1,0 +1,6 @@
+dados/ftw/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.egg-info/
+*.part

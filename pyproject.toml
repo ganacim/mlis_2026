@@ -1,0 +1,12 @@
+[project]
+name = "mlsi"
+version = "2026.1"
+description = "Biblioteca do curso Machine Learning e Segmentação de Imagens (2026)"
+requires-python = ">=3.10"
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mlsi"]

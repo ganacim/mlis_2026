@@ -1,0 +1,89 @@
+# Machine Learning e Segmentação de Imagens · 2026
+
+Material prático do curso: notebooks, a biblioteca do curso (`mlsi`) e o script que baixa os dados.
+
+Ao longo da semana trabalhamos sempre sobre o mesmo problema: **onde estão os campos agrícolas numa imagem de satélite?**
+Os dados são recortes Sentinel-2 do [Fields of The World](https://source.coop/kerner-lab/fields-of-the-world) (FTW),
+de Espanha, da África do Sul e dos Açores, com as máscaras dos campos desenhadas por pessoas.
+
+## 1. Preparar o ambiente (uma vez)
+
+É preciso o **Python 3.10 ou mais recente** e o `git`. Num terminal:
+
+```bash
+git clone https://github.com/ganacim/mlis_2026.git
+cd mlis_2026
+python -m venv .venv
+```
+
+Ativar o ambiente (sempre que abrires um terminal novo):
+
+| Sistema | Comando |
+|---|---|
+| Linux / macOS | `source .venv/bin/activate` |
+| Windows (PowerShell) | `.venv\Scripts\Activate.ps1` |
+| Windows (cmd) | `.venv\Scripts\activate.bat` |
+
+Instalar os pacotes e a biblioteca do curso:
+
+```bash
+pip install -r requirements.txt
+```
+
+> Se usas o [uv](https://docs.astral.sh/uv/): `uv venv` e `uv pip install -r requirements.txt` fazem o mesmo, mais depressa.
+
+## 2. Baixar os dados
+
+```bash
+python baixar_dados.py --particoes val test   # chega para o Dia 1 (~400 recortes, ~0,5 GB)
+python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 3
+```
+
+O script pode ser interrompido e repetido: o que já está baixado não volta a ser baixado.
+Os ficheiros ficam em `dados/ftw/`.
+
+## 3. Verificar
+
+```bash
+jupyter lab
+```
+
+Abre `notebooks/00_verificar_ambiente.ipynb` e corre todas as células. No fim deves ver **"Tudo pronto"**.
+
+## 4. PyTorch (antes do Dia 2)
+
+O PyTorch instala-se à parte, porque o comando depende da tua máquina. Com o ambiente ativado:
+
+| Máquina | Comando |
+|---|---|
+| GPU NVIDIA (Linux ou Windows) | `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128` |
+| Mac (Apple Silicon) | `pip install torch torchvision` |
+| Sem GPU | `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu` |
+
+Se tiveres dúvidas, a página [pytorch.org/get-started](https://pytorch.org/get-started/locally/) dá o comando certo para o teu sistema.
+Depois volta a correr o notebook de verificação: a última parte diz se o PyTorch vê a GPU.
+
+## Organização
+
+```
+baixar_dados.py        baixa os recortes do curso da fonte oficial
+dados/recortes.csv     a lista dos recortes do curso (país, recorte, partição: train / val / test)
+mlsi/                  a biblioteca do curso
+  dados.py             ler recortes e percorrer partições
+  visual.py            cor verdadeira, falsa cor, máscaras, mapa de erros
+  metricas.py          precisão, sensibilidade, IoU, Dice; avaliar uma regra numa partição; placar
+  verificar.py         testes para os exercícios
+notebooks/             um notebook por dia
+```
+
+Nos notebooks, os exercícios estão marcados com ✏️ e as partes por completar com `raise NotImplementedError`.
+
+## Dados e atribuição
+
+Os recortes são do **Fields of The World**: H. Kerner et al., *Fields of The World: A Machine Learning Benchmark Dataset
+for Global Agricultural Field Boundary Segmentation* (2024), disponível em
+[source.coop/kerner-lab/fields-of-the-world](https://source.coop/kerner-lab/fields-of-the-world).
+As imagens são do Sentinel-2 (programa Copernicus, ESA). A licença das máscaras varia por país; algumas (por exemplo,
+Portugal e África do Sul) só permitem uso não comercial. Aqui são usadas só para fins educativos.
+
+O código deste repositório está em domínio público (CC0, ver `LICENSE`).
