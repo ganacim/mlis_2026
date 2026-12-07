@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dia 1 · Onde estão os campos?</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/reveal/reset.css">
+<link rel="stylesheet" href="../vendor/reveal/reveal.css">
+<link rel="stylesheet" href="../tema/mlsi.css">
+</head>
+<body>
+
+<button class="botao-ecra" id="botaoEcra" title="Tela cheia (tecla F)" aria-label="Tela cheia">
+  <svg class="entrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
+<div class="rodape">Machine Learning e Segmentação de Imagens · Dia 1</div>
+
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ TÍTULO -->
+<section class="titulo">
+  <div class="curso">Machine Learning e Segmentação de Imagens · Dia 1</div>
+  <h1>Imagem digital, machine learning e o problema da segmentação</h1>
+  <div class="autor"><b>Francisco Ganacim</b><br>IMPA, Instituto de Matemática Pura e Aplicada</div>
+  <div class="logos"><img src="../tema/logos/impa.png" alt="IMPA"><span>Minicurso na Universidade de Cabo Verde (Uni-CV)</span><img src="../tema/logos/unicv.svg" alt="Universidade de Cabo Verde (Uni-CV)"></div>
+  <div class="faixa"></div>
+</section>
+
+<!-- ============================================================ ATO 0 -->
+<section>
+  <div class="cols c1-2 meio">
+    <div>
+      <h2 style="font-size:1.9em">Onde estão os campos agrícolas nesta imagem?</h2>
+      <p class="mute">Sentinel-2, Espanha, fim do verão.<br>Cerca de 1,1 × 1,5 km.</p>
+    </div>
+    <figure class="grande"><img src="figuras/recorte_verao.png" alt="Recorte Sentinel-2 de uma zona agrícola na Espanha no fim do verão"></figure>
+  </div>
+  <div class="cita">Kerner et al. (2024). Fields of The World. Recorte g4_00011_11 (teste).</div>
+</section>
+
+<section>
+  <h2>Por que esta pergunta importa</h2>
+  <div class="cols c2-1">
+    <ul>
+      <li>Quanta área está cultivada? Que campos têm culturas este ano?</li>
+      <li class="fragment">Monitoramento agrícola, estimativa de colheitas, segurança alimentar.</li>
+      <li class="fragment">O Sentinel-2 fotografa cada ponto da Terra a cada poucos dias, com detalhe de 10 m.</li>
+      <li class="fragment"><strong>Milhões de imagens:</strong> responder à mão é impossível.</li>
+    </ul>
+    <div class="caixa fragment">
+      <b>Objetivo da semana</b>
+      <p>Ensinar um computador a responder sozinho: <strong>que pixels são campo?</strong></p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>A mesma pergunta em uma ilha atlântica</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <p>Ilha das Flores, Açores (39,5° N, 31,2° O): campos pequenos, relevo vulcânico, muitas nuvens.</p>
+    </div>
+    <figure class="media"><img src="figuras/acores.png" alt="Recorte Sentinel-2 da ilha das Flores, Açores"></figure>
+  </div>
+  <div class="cita">Kerner et al. (2024). Fields of The World, Portugal (Açores).</div>
+</section>
+
+<section>
+  <h2>Onde vamos chegar</h2>
+  <figure><img src="figuras/abertura_unet.png" alt="Recorte, máscara de referência e previsão da U-Net" style="max-height:400px"></figure>
+  <p style="text-align:center;margin-top:.5em">Uma U-Net treinada com exemplos, neste recorte que <strong>nunca viu</strong> (do conjunto de teste). No fim da semana, o modelo de vocês faz isto.</p>
+  <div class="cita">Ronneberger et al. (2015). U-Net. Treinada com o toolkit do curso.</div>
+</section>
+
+<section>
+  <h2>A mesma técnica em outros mundos</h2>
+  <figure><img src="figuras/abertura_dominios.png" alt="SAM 2 em uma foto, em um campo, em um rio e em uma lesão de pele" style="max-height:360px"></figure>
+  <p class="small" style="margin-top:.4em">O mesmo problema, segmentar, em fotos do dia a dia, campos, água e pele. Aqui com o SAM 2 e um clique (estrela); veremos como no Dia 4.</p>
+  <div class="cita">COCO (Lin et al., 2014) · FTW · Sen1Floods11 (Bonafilia et al., 2020) · ISIC 2018 (Codella et al., 2019)</div>
+</section>
+
+<section>
+  <h2>O placar da semana</h2>
+  <p class="mute small">Duas métricas, IoU e Dice, para o campo, nos 204 recortes de validação. Vamos preencher o placar dia a dia.</p>
+  <div class="placar duplo">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha vazia"><span class="nome">Uma regra simples<small>Dia 1</small></span><span class="pista"><span class="barra"></span></span><span class="v">?</span><span class="pista d"><span class="barra"></span></span><span class="v">?</span></div>
+    <div class="linha vazia"><span class="nome">Agrupar pixels parecidos<small>Dia 1</small></span><span class="pista"><span class="barra"></span></span><span class="v">?</span><span class="pista d"><span class="barra"></span></span><span class="v">?</span></div>
+    <div class="linha vazia"><span class="nome">Uma rede que aprende<small>Dias 2 e 3</small></span><span class="pista"><span class="barra"></span></span><span class="v">?</span><span class="pista d"><span class="barra"></span></span><span class="v">?</span></div>
+    <div class="linha vazia"><span class="nome">Um modelo de fundação<small>Dia 4</small></span><span class="pista"><span class="barra"></span></span><span class="v">?</span><span class="pista d"><span class="barra"></span></span><span class="v">?</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>A semana</h2>
+  <ol class="roteiro">
+    <li>Imagem digital e o problema da segmentação<span>hoje</span></li>
+    <li>Redes neurais e CNNs<span>como um modelo aprende uma regra</span></li>
+    <li>Segmentação com deep learning<span>U-Net e transfer learning</span></li>
+    <li>Modelos de fundação<span>SAM 2 e segmentação por prompts</span></li>
+    <li>Aplicações e mini-projetos<span>medicina, água, agricultura</span></li>
+  </ol>
+  <p class="ponte">Primeiro: o que é, exatamente, a resposta que queremos?</p>
+</section>
+
+<!-- ============================================================ ATO 1 -->
+<section class="divisor">
+  <div class="ato">Ato 1</div>
+  <h2>Qual é exatamente a resposta que queremos?</h2>
+</section>
+
+<section>
+  <h2>Três maneiras de responder sobre uma imagem</h2>
+  <figure><img src="figuras/coco_tarefas.png" alt="Classificação, detecção e segmentação de um cão" style="max-height:330px"></figure>
+  <ul style="margin-top:.6em">
+    <li class="fragment">Cada uma responde a uma pergunta mais fina do que a anterior.</li>
+    <li class="fragment">Para medir a área dos campos precisamos da mais fina: <strong>uma classe para cada pixel</strong>.</li>
+  </ul>
+  <div class="cita">Lin et al. (2014). Microsoft COCO.</div>
+</section>
+
+<section>
+  <h2>A resposta é outra imagem: a máscara</h2>
+  <figure><img src="figuras/mascara_tabela.png" alt="O recorte, 8 por 8 pixels ampliados, os mesmos pixels na máscara com o número da classe em cada um, e a máscara inteira" style="max-height:400px"></figure>
+  <p style="text-align:center;margin:.5em 0 .2em">
+    <span class="leg"><i style="background:#4a4a4a"></i>0 = fundo</span>
+    <span class="leg"><i style="background:var(--verde)"></i>1 = campo</span>
+    <span class="leg"><i style="background:var(--amarelo)"></i>2 = fronteira</span>
+  </p>
+  <p class="fragment" style="text-align:center">Uma tabela do tamanho da imagem, uma classe por pixel: <span style="white-space:nowrap">$M \in \{0, \dots, K-1\}^{H \times W}$</span></p>
+</section>
+
+<section>
+  <h2>Semântica ou instância?</h2>
+  <figure><img src="figuras/coco_semantica_instancia.png" alt="Três esquiadores: segmentação semântica e de instância" style="max-height:360px"></figure>
+  <p class="small" style="margin-top:.6em;text-align:center"><strong>Semântica:</strong> que classe tem cada pixel? <strong>Instância:</strong> e a que objeto pertence?</p>
+  <p class="small mute" style="text-align:center">Hoje fazemos segmentação semântica. A distinção volta no Dia 4.</p>
+  <div class="cita">Lin et al. (2014). Microsoft COCO.</div>
+</section>
+
+<section>
+  <h2>A resposta certa para o nosso recorte</h2>
+  <figure><img src="figuras/mascara.png" alt="Recorte, máscara de referência e ampliação das fronteiras" style="max-height:330px"></figure>
+  <p style="text-align:center;margin:.4em 0">
+    <span class="leg"><i style="background:#4a4a4a"></i>fundo</span>
+    <span class="leg"><i style="background:var(--verde)"></i>campo</span>
+    <span class="leg"><i style="background:var(--amarelo)"></i>fronteira</span>
+  </p>
+  <ul class="small">
+    <li>Desenhada por pessoas: é a <strong>referência</strong> com que vamos comparar.</li>
+    <li class="fragment">A fronteira existe porque, sem ela, dois campos vizinhos se fundiriam em uma só mancha.</li>
+  </ul>
+  <p class="ponte">Sabemos o que queremos. Com o que o computador trabalha?</p>
+</section>
+
+<!-- ============================================================ ATO 2 -->
+<section class="divisor">
+  <div class="ato">Ato 2</div>
+  <h2>O que o computador recebe?</h2>
+</section>
+
+<section>
+  <h2>Os quatro universos de uma imagem</h2>
+  <div class="fila">
+    <div class="caixa laranja"><b>Físico</b>
+      <div>Luz refletida pelo terreno, medida por um sensor.</div>
+      <div class="nosso fragment" data-fragment-index="1">Sol → campo → Sentinel-2, a 786 km.</div></div>
+    <span class="seta">→</span>
+    <div class="caixa"><b>Matemático</b>
+      <div>Uma função $I: \Omega \subset \mathbb{R}^2 \to \mathbb{R}^C$.</div>
+      <div class="nosso fragment" data-fragment-index="1">A cada ponto do terreno, $C = 4$ números.</div></div>
+    <span class="seta">→</span>
+    <div class="caixa verde"><b>Representação</b>
+      <div>Uma tabela $H \times W \times C$ de números.</div>
+      <div class="nosso fragment" data-fragment-index="1">$256 \times 256 \times 4$ inteiros.</div></div>
+    <span class="seta">→</span>
+    <div class="caixa"><b>Implementação</b>
+      <div>Um arquivo em um formato.</div>
+      <div class="nosso fragment" data-fragment-index="1">GeoTIFF (<code>.tif</code>), com coordenadas.</div></div>
+  </div>
+  <ul style="margin-top:1em">
+    <li class="fragment">Do físico à representação, discretizamos duas vezes: o <strong>espaço</strong> (pixels) e os <strong>valores</strong> (números).</li>
+    <li class="fragment">Em cada passagem, algo se perde. Vamos ver o quê.</li>
+  </ul>
+  <div class="cita">Paradigma dos quatro universos: Gomes e Velho (1995).</div>
+</section>
+
+<section>
+  <h2>Cor é um espectro; um canal é uma média</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/canal_integral.png" alt="Espectro de luz refletida pela vegetação e as quatro bandas do Sentinel-2 como janelas" style="max-height:420px"></figure>
+    <div>
+      <div class="formula">$$c_k = \int L(\lambda)\, s_k(\lambda)\, d\lambda$$</div>
+      <ul class="small">
+        <li>$L(\lambda)$: quanta luz chega em cada comprimento de onda.</li>
+        <li class="fragment">$s_k(\lambda)$: a que luz o canal $k$ é sensível.</li>
+        <li class="fragment">Olho: 3 tipos de cones. Câmera: R, G, B. Sentinel-2: 13 bandas; usamos 4.</li>
+        <li class="fragment">O R, G, B da câmera são, no Sentinel-2, <strong>B04</strong> (vermelho), <strong>B03</strong> (verde) e <strong>B02</strong> (azul). A <strong>B08</strong> é o infravermelho próximo.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="cita">Espectro ilustrativo de vegetação; janelas aproximadas das bandas B02 (azul), B03 (verde), B04 (vermelho) e B08 (infravermelho próximo).</div>
+</section>
+
+<section>
+  <h2>Espectros diferentes, a mesma cor</h2>
+  <figure><img src="figuras/metamerismo_olho.png" alt="Um espectro largo e três linhas de laser que dão as mesmas respostas nos três cones do olho" style="max-height:390px"></figure>
+  <ul class="small" style="margin-top:.3em">
+    <li>Um <strong>laser</strong> emite quase uma só cor: um pico estreito no espectro. A luz do sol refletida é larga.</li>
+    <li class="fragment">O olho guarda só 3 números (cones S, M, L). Espectros diferentes com os mesmos 3 números são vistos como a mesma cor: <strong>cores metaméricas</strong>.</li>
+    <li class="fragment">É assim que uma tela (ou um projetor a laser) imita qualquer cor com três luzes.</li>
+  </ul>
+  <div class="cita">Espectros e cones ilustrativos. Ideia adaptada de C. M. G. Lee, "Metamerism spectrum example" (Wikimedia Commons).</div>
+</section>
+
+<section>
+  <h2>No satélite também: o que se perde</h2>
+  <figure><img src="figuras/metamerismo.png" alt="Dois espectros diferentes com os mesmos valores nas bandas visíveis e valores diferentes no infravermelho" style="max-height:330px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>Espectros diferentes, os mesmos números em B02 (azul), B03 (verde) e B04 (vermelho): no visível, são <strong>metaméricas</strong>.</li>
+    <li class="fragment">A olho nu, a grama natural e a artificial são iguais. Na B08 (infravermelho próximo), não.</li>
+    <li class="fragment">Guardar poucos números por pixel joga fora informação; uma banda a mais pode devolvê-la.</li>
+  </ul>
+  <div class="cita">Espectros ilustrativos.</div>
+</section>
+
+<section>
+  <h2>Um pixel é uma média no espaço</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/pixel_media.png" alt="Um terreno desenhado com campos, estrada, árvores e uma casa, com a grade de pixels por cima e, ao lado, cada quadrado substituído pela sua média" style="max-height:400px"></figure>
+    <div>
+      <div class="formula">$$I[i,j] = \frac{1}{|A_{ij}|} \iint_{A_{ij}} I(x,y)\, dx\, dy$$</div>
+      <ul class="small">
+        <li>$A_{ij}$: o quadrado do terreno que cabe ao pixel $(i,j)$.</li>
+        <li class="fragment">Tudo o que acontece dentro do quadrado vira um só valor.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Quanto maior o pixel, menos se vê</h2>
+  <figure><img src="figuras/resolucao.png" alt="O recorte com pixels de 5, 10, 20 e 40 metros" style="max-height:300px"></figure>
+  <ul style="margin-top:.5em">
+    <li>O Sentinel-2 mede a 10 m; o FTW reamostra para uns 5 m.</li>
+    <li class="fragment">Pixels maiores: os campos pequenos e as fronteiras desaparecem.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Uma imagem é uma tabela de números</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/pixeis.png" alt="O recorte e uma janela de 6 por 6 pixels com os valores da banda vermelha"></figure>
+    <ul>
+      <li>Cada pixel guarda um número por canal.</li>
+      <li class="fragment">Os valores também são discretizados: inteiros, a refletância × 10 000.</li>
+      <li class="fragment">No arquivo são inteiros; para calcular usamos números reais (<code>float32</code>).</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Uma imagem é um tensor $H \times W \times C$</h2>
+  <div class="cols meio">
+    <svg viewBox="0 0 420 320" role="img" aria-label="Três camadas empilhadas representando os canais de uma imagem" style="width:100%;max-height:380px">
+      <g font-size="17" fill="#1d1d1f">
+        <rect x="120" y="30" width="200" height="200" fill="#C6DEF1" stroke="#3289CD" stroke-width="2"/>
+        <rect x="95" y="55" width="200" height="200" fill="#C9E4DE" stroke="#56A998" stroke-width="2"/>
+        <rect x="70" y="80" width="200" height="200" fill="#F7D9C4" stroke="#DF6E20" stroke-width="2"/>
+        <text x="170" y="185" text-anchor="middle">R</text>
+        <text x="282" y="72" text-anchor="start" fill="#56A998">G</text>
+        <text x="306" y="47" text-anchor="start" fill="#3289CD">B</text>
+        <text x="170" y="305" text-anchor="middle">W</text>
+        <text x="45" y="185" text-anchor="middle">H</text>
+        <text x="360" y="150" text-anchor="middle">C</text>
+      </g>
+    </svg>
+    <div>
+      <table class="small" style="width:100%;border-collapse:collapse">
+        <tr><th style="text-align:left;padding:.3em">Imagem</th><th style="text-align:left;padding:.3em">Forma</th><th style="text-align:left;padding:.3em">No arquivo</th></tr>
+        <tr class="fragment"><td style="padding:.3em">Foto em preto e branco</td><td>$H \times W \times 1$</td><td><code>uint8</code>: 0 a 255</td></tr>
+        <tr class="fragment"><td style="padding:.3em">Foto colorida</td><td>$H \times W \times 3$</td><td><code>uint8</code>: 0 a 255</td></tr>
+        <tr class="fragment"><td style="padding:.3em">O nosso recorte</td><td>$256 \times 256 \times 4$</td><td><code>uint16</code>: 0 a 10 000</td></tr>
+      </table>
+      <p class="small fragment" style="margin-top:.8em">Para calcular, convertemos sempre para <code>float32</code> (ex.: dividir por 10 000 dá a refletância, entre 0 e 1). É assim que o PyTorch as recebe.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>No visível, campo e não campo se misturam</h2>
+  <figure><img src="figuras/cor_parecida.png" alt="Histogramas das bandas visíveis para pixels de campo e de não campo" style="max-height:310px"></figure>
+  <ul style="margin-top:.5em">
+    <li>Os valores de campo e de não campo <strong>se sobrepõem</strong> em todas as cores.</li>
+    <li class="fragment">Nenhum limiar em uma só cor separa os dois.</li>
+  </ul>
+  <p class="ponte">Precisamos de outra informação.</p>
+</section>
+
+<!-- ============================================================ ATO 3 -->
+<section class="divisor">
+  <div class="ato">Ato 3</div>
+  <h2>Que números distinguem um campo?</h2>
+</section>
+
+<section>
+  <h2>O Sentinel-2 vê para além do visível</h2>
+  <figure><img src="figuras/bandas.png" alt="As quatro bandas do recorte em tons de cinza"></figure>
+  <p class="fragment" style="margin-top:.6em">Em B08, o <strong>infravermelho próximo</strong>, o campo irrigado do canto, escuro no visível, passa a ser o mais claro. Os nossos olhos não veem esta luz.</p>
+</section>
+
+<section>
+  <h2>Cada material tem uma assinatura</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/assinaturas.png" alt="Curvas de refletância de vegetação, solo nu e água"></figure>
+    <ul class="small">
+      <li>A <strong>clorofila absorve o vermelho</strong>: a vegetação fica escura em B04 (vermelho).</li>
+      <li class="fragment">A estrutura da folha <strong>reflete o infravermelho próximo</strong>: salto em B08 (infravermelho próximo).</li>
+      <li class="fragment">A água absorve quase tudo no infravermelho.</li>
+    </ul>
+  </div>
+  <div class="cita">Medianas de pixels do Sen1Floods11 (Bonafilia et al., 2020), refletância no topo da atmosfera.</div>
+</section>
+
+<section>
+  <h2>Ver o invisível: falsa cor</h2>
+  <figure><img src="figuras/falsa_cor.png" alt="O recorte em cor natural e em falsa cor" style="max-height:420px"></figure>
+  <p style="text-align:center">Na tela, mostramos B08 (infravermelho) no lugar do vermelho, B04 no do verde e B03 no do azul: a vegetação viva fica <strong>vermelha</strong>.</p>
+</section>
+
+<section>
+  <h2>Um número por pixel: o NDVI</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <div class="formula">$$\mathrm{NDVI} = \frac{\mathrm{NIR} - \mathrm{R}}{\mathrm{NIR} + \mathrm{R}}$$</div>
+      <ul class="small">
+        <li>NIR = B08 (infravermelho próximo), R = B04 (vermelho).</li>
+        <li class="fragment">Entre $-1$ e $1$.</li>
+        <li class="fragment">Solo nu e água: perto de $0$ ou negativo.</li>
+        <li class="fragment">Vegetação densa: acima de $0{,}6$.</li>
+      </ul>
+    </div>
+    <figure><img src="figuras/ndvi.png" alt="O recorte em cor natural e o seu NDVI"></figure>
+  </div>
+  <div class="cita">Rouse et al. (1974). NDVI.</div>
+  <p class="ponte">A ideia óbvia: campo = NDVI alto.</p>
+</section>
+
+<!-- ============================================================ ATO 4 -->
+<section class="divisor">
+  <div class="ato">Ato 4</div>
+  <h2>Primeira solução: uma regra</h2>
+</section>
+
+<section>
+  <h2>Campo se NDVI &gt; $t$. Mas que $t$?</h2>
+  <figure><img src="figuras/otsu_hist.png" alt="Histograma do NDVI do recorte com o limiar de Otsu" style="max-height:340px"></figure>
+  <ul style="margin-top:.4em">
+    <li>Cada $t$ parte os pixels em dois grupos: "campo" e "não campo".</li>
+    <li class="fragment">Qual é o melhor? Queremos grupos <strong>compactos</strong> e <strong>afastados</strong> um do outro.</li>
+    <li class="fragment">O Otsu dá uma <strong>nota</strong> a cada $t$: alta quando as médias dos dois grupos estão afastadas <strong>e</strong> os grupos têm tamanho parecido.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Um exemplo à mão: 8 pixels</h2>
+  <div class="cols meio">
+    <figure><img src="figuras/otsu_mao.png" alt="Oito valores em uma reta, partidos em dois grupos por três limiares diferentes" style="max-height:470px"></figure>
+    <div>
+      <p class="small">Valores: 1, 2, 2, 3, 7, 8, 8, 9. Para cada $t$: a fração $\omega_i$ e a média $\mu_i$ de cada grupo, e a nota.</p>
+      <table class="small tabela">
+        <tr><th>$t$</th><th>$\omega_0$</th><th>$\mu_0$</th><th>$\omega_1$</th><th>$\mu_1$</th><th>nota: variância entre os grupos<br><span style="font-weight:400">$\omega_0\,\omega_1\,(\mu_0-\mu_1)^2$</span></th></tr>
+        <tr class="fragment"><td>1,5</td><td>1/8</td><td>1</td><td>7/8</td><td>5,57</td><td>2,29</td></tr>
+        <tr class="fragment"><td>5,0</td><td>4/8</td><td>2</td><td>4/8</td><td>8</td><td><strong>9,00</strong></td></tr>
+        <tr class="fragment"><td>7,5</td><td>5/8</td><td>3</td><td>3/8</td><td>8,33</td><td>6,67</td></tr>
+      </table>
+      <p class="small fragment">O melhor é $t = 5$: médias afastadas <strong>e</strong> grupos de tamanho parecido.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Variância dentro e entre os grupos</h2>
+  <div class="formula">$$\sigma^2 \;=\; \underbrace{\omega_0\,\sigma_0^2(t) + \omega_1\,\sigma_1^2(t)}_{\text{dentro dos grupos}} \;+\; \underbrace{\omega_0\,\omega_1\,\big(\mu_0 - \mu_1\big)^2}_{\text{entre os grupos}}$$</div>
+  <ul>
+    <li class="fragment">A variância total $\sigma^2$ não depende de $t$. No exemplo: $9{,}5$; com $t = 5$, dentro $0{,}5$ + <span style="white-space:nowrap">entre $9{,}0$.</span></li>
+    <li class="fragment">Logo, grupos compactos (pouca variância dentro) é o mesmo que grupos afastados (muita variância entre).</li>
+  </ul>
+  <div class="caixa fragment" style="margin-top:.6em">
+    <b>Método de Otsu</b>
+    <div>$$t^\star = \arg\max_t \; \omega_0(t)\,\omega_1(t)\,\big(\mu_0(t) - \mu_1(t)\big)^2$$</div>
+    <div class="small">Só precisa do histograma: experimentar todos os $t$ custa pouco.</div>
+  </div>
+  <div class="cita">Otsu (1979).</div>
+</section>
+
+<section>
+  <h2>O Otsu experimenta todos os limiares</h2>
+  <div class="r-stack">
+    <img src="figuras/otsu_varrer0.png" alt="Limiar em 0,05 e a variância entre classes correspondente" style="max-height:540px">
+    <img class="fragment" src="figuras/otsu_varrer1.png" alt="Limiar em 0,25" style="max-height:540px">
+    <img class="fragment" src="figuras/otsu_varrer2.png" alt="Limiar em 0,70" style="max-height:540px">
+    <img class="fragment" src="figuras/otsu_varrer3.png" alt="Limiar no máximo da variância entre classes, 0,50" style="max-height:540px">
+  </div>
+</section>
+
+<section>
+  <h2>Em Python</h2>
+  <pre><code class="language-python" data-trim data-line-numbers="1-2|4-5|7-8">
+import rasterio
+from skimage.filters import threshold_otsu
+
+img = rasterio.open("window_a/g4_00011_11.tif").read().astype(float)
+ndvi = (img[3] - img[0]) / (img[3] + img[0])
+
+t = threshold_otsu(ndvi)    # limiar escolhido automaticamente
+previsao = ndvi > t         # True = campo
+  </code></pre>
+</section>
+
+<section>
+  <h2>A resposta da regra</h2>
+  <figure><img src="figuras/otsu_previsao.png" alt="Previsão da regra NDVI maior que t e máscara de referência" style="max-height:430px"></figure>
+</section>
+
+<section>
+  <h2>O Otsu só precisa de um número por pixel</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/otsu_outras.png" alt="Otsu nos tons de cinza de uma lesão de pele e de uma foto de um cão" style="max-height:500px"></figure>
+    <ul class="small">
+      <li><strong>Pele:</strong> tons de cinza; a lesão é o grupo escuro.</li>
+      <li class="fragment"><strong>Cão:</strong> tons de cinza; o cão é o grupo claro (e a espuma das ondas também).</li>
+      <li class="fragment">O Otsu não sabe o que é o NDVI, nem uma lesão, nem um cão.</li>
+      <li class="fragment">A parte difícil é escolher <strong>o número</strong> e <strong>o lado</strong>. Foi o que fizemos ao inventar o NDVI.</li>
+    </ul>
+  </div>
+  <div class="cita">ISIC 2018 (Codella et al., 2019) · COCO (Lin et al., 2014). Verde: acerto; laranja: a mais; magenta: em falta.</div>
+</section>
+
+<section>
+  <h2>Inventar um número melhor</h2>
+  <figure><img src="figuras/otsu_melhor.png" alt="Otsu em três números diferentes para uma lesão com cantos escuros e para o cão" style="max-height:440px"></figure>
+  <div class="cols" style="margin-top:.3em">
+    <ul class="small">
+      <li><strong>Pele:</strong> a lesão é mais <strong>colorida</strong> (saturação) do que a pele, e costuma estar <strong>no centro</strong>. Os cantos escuros deixam de enganar.</li>
+    </ul>
+    <ul class="small">
+      <li class="fragment"><strong>Cão:</strong> nenhuma cor o separa da espuma. Seria preciso saber a <strong>forma</strong> de um cão.</li>
+      <li class="fragment">Cada melhoria veio de conhecimento nosso. Uma rede vai aprender estes números sozinha (Dia 2).</li>
+    </ul>
+  </div>
+  <p class="ponte">Está boa? Precisamos medi-la.</p>
+</section>
+
+<!-- ============================================================ ATO 5 -->
+<section class="divisor">
+  <div class="ato">Ato 5</div>
+  <h2>Funcionou? Como medir</h2>
+</section>
+
+<section>
+  <h2>Comparar pixel a pixel</h2>
+  <div class="cols c1-2 meio">
+    <table style="border-collapse:collapse;font-size:.75em">
+      <tr><td></td><th style="padding:.4em">referência: campo</th><th style="padding:.4em">referência: não campo</th></tr>
+      <tr><th style="padding:.4em;text-align:left">previsão: campo</th><td style="padding:.6em;background:var(--verde-c)">true positive (TP)</td><td style="padding:.6em;background:var(--laranja-c)">false positive (FP)</td></tr>
+      <tr><th style="padding:.4em;text-align:left">previsão: não campo</th><td style="padding:.6em;background:var(--magenta-c)">false negative (FN)</td><td style="padding:.6em;background:#f2f2f2">true negative (TN)</td></tr>
+    </table>
+    <figure><img src="figuras/otsu_comparacao.png" alt="Mapa de acertos e erros da regra no recorte" style="max-height:440px"></figure>
+  </div>
+  <p style="margin-top:.3em">
+    <span class="leg"><i style="background:var(--verde)"></i>TP</span>
+    <span class="leg"><i style="background:var(--laranja)"></i>FP</span>
+    <span class="leg"><i style="background:var(--magenta)"></i>FN</span>
+    <span class="leg"><i style="background:#fff;border:1px solid #ccc"></i>TN</span>
+  </p>
+</section>
+
+<section>
+  <h2>Porcentagem de pixels certos?</h2>
+  <div class="formula">$$\text{accuracy} = \frac{\mathrm{TP} + \mathrm{TN}}{\text{total}}$$</div>
+  <figure><img src="figuras/exatidao.png" alt="Recorte com um rio, a referência de água e uma previsão vazia" style="max-height:300px"></figure>
+  <p class="fragment" style="text-align:center">Neste recorte, dizer "tudo seco" acerta <strong>95,6%</strong> dos pixels… e não encontra água nenhuma.</p>
+  <div class="cita">Sen1Floods11 (Bonafilia et al., 2020), recorte Paraguay_511199.</div>
+</section>
+
+<section>
+  <h2>Duas perguntas em vez de uma</h2>
+  <div class="cols meio">
+    <div>
+      <div class="caixa"><b>Precision</b>
+        <div>$$\text{precision} = \frac{\mathrm{TP}}{\mathrm{TP} + \mathrm{FP}}$$</div>
+        <div class="small">Dos pixels que dissemos "campo", quantos são campo?</div></div>
+      <div class="caixa laranja fragment" style="margin-top:.6em"><b>Recall</b>
+        <div>$$\text{recall} = \frac{\mathrm{TP}}{\mathrm{TP} + \mathrm{FN}}$$</div>
+        <div class="small">Dos campos, quantos encontramos?</div></div>
+    </div>
+    <div>
+      <figure><img src="figuras/otsu_comparacao.png" alt="Mapa de acertos e erros da regra no recorte" style="max-height:360px"></figure>
+      <p class="small fragment">No nosso recorte: precision <strong>0,96</strong>, recall <strong>0,16</strong>. Quase tudo o que diz é verdade, mas encontra muito pouco.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Precision e recall puxam em sentidos opostos</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/precisao_sensibilidade.png" alt="Precision, recall e Dice em função do limiar no recorte" style="max-height:440px"></figure>
+    <ul class="small">
+      <li>Baixar $t$: encontramos mais campos (recall ↑), mas erramos mais (precision ↓).</li>
+      <li class="fragment">No extremo, "tudo é campo": recall 1, precision 0,79 (a fração de campo do recorte).</li>
+      <li class="fragment">Qualquer uma das duas, sozinha, se deixa enganar.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Dice: as duas em um só número</h2>
+  <div class="formula">$$\mathrm{Dice} = \frac{2\cdot\text{precision}\cdot\text{recall}}{\text{precision} + \text{recall}} = \frac{2\,\mathrm{TP}}{2\,\mathrm{TP} + \mathrm{FP} + \mathrm{FN}}$$</div>
+  <ul>
+    <li class="fragment">É a <strong>média harmônica</strong> das duas (também chamada F1).</li>
+    <li class="fragment">Por que harmônica? Com precision 1 e recall 0,01: a média aritmética dá 0,505; a harmônica dá <strong>0,02</strong>.</li>
+    <li class="fragment">Só é alta se as duas forem altas. No nosso recorte: $2 \cdot 0{,}96 \cdot 0{,}16 / (0{,}96 + 0{,}16) = 0{,}28$.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>IoU e Dice: duas formas de medir a sobreposição</h2>
+  <div class="cols meio">
+    <svg viewBox="0 0 420 300" role="img" aria-label="Diagrama de duas regiões sobrepostas: previsão e referência" style="width:100%;max-height:360px">
+      <circle cx="160" cy="150" r="110" fill="var(--laranja)" fill-opacity=".35" stroke="var(--laranja)" stroke-width="3"/>
+      <circle cx="260" cy="150" r="110" fill="var(--magenta)" fill-opacity=".25" stroke="var(--magenta)" stroke-width="3"/>
+      <path d="M210 55 A110 110 0 0 1 210 245 A110 110 0 0 1 210 55Z" fill="var(--verde)" fill-opacity=".9"/>
+      <text x="95" y="155" font-size="22" fill="#9a4612" text-anchor="middle">P</text>
+      <text x="325" y="155" font-size="22" fill="#8c1f5a" text-anchor="middle">R</text>
+      <text x="210" y="157" font-size="18" fill="#fff" text-anchor="middle" font-weight="600">P ∩ R</text>
+      <text x="95" y="290" font-size="16" fill="#5f6368" text-anchor="middle">previsão</text>
+      <text x="325" y="290" font-size="16" fill="#5f6368" text-anchor="middle">referência</text>
+    </svg>
+    <div>
+      <div class="caixa"><b>Interseção sobre união</b><div>$$\mathrm{IoU} = \frac{|P \cap R|}{|P \cup R|} = \frac{\mathrm{TP}}{\mathrm{TP} + \mathrm{FP} + \mathrm{FN}}$$</div></div>
+      <div class="caixa verde fragment"><b>Dice</b><div>$$\mathrm{Dice} = \frac{2\,|P \cap R|}{|P| + |R|} = \frac{2\,\mathrm{IoU}}{1 + \mathrm{IoU}}$$</div></div>
+      <p class="fragment small">O IoU é mais exigente, mas ordena os métodos como o Dice. "Tudo seco": IoU = 0. A regra no nosso recorte: <strong>IoU = 0,16</strong>, Dice = 0,28.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Um recorte não basta</h2>
+  <ul>
+    <li>Medimos em <strong>204 recortes de validação</strong>: Espanha, África do Sul e Açores.</li>
+    <li class="fragment">Somamos as interseções e as uniões de todos os recortes.</li>
+    <li class="fragment">Estes recortes servem para medir, <strong>nunca para ajustar</strong> o método.</li>
+  </ul>
+  <div class="placar duplo fragment" style="margin-top:1em;">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Compare sempre com a resposta trivial</h2>
+  <p>E se disséssemos "tudo é campo"? Na validação (204 recortes), <strong>68 %</strong> dos pixels são campo.</p>
+  <div class="placar duplo fragment" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+  </div>
+  <table class="small tabela fragment" style="margin-top:1em">
+    <tr><th>validação</th><th>precision</th><th>recall</th><th>IoU</th><th>Dice</th></tr>
+    <tr><td>"tudo é campo"</td><td>0,68</td><td>1,00</td><td>0,68</td><td>0,81</td></tr>
+    <tr><td>Otsu, fim do verão</td><td>0,56</td><td>0,30</td><td>0,24</td><td>0,39</td></tr>
+  </table>
+  <p class="small fragment" style="margin-top:.6em">Quando a regra diz "campo", acerta <strong>menos</strong> do que adivinhar (0,56 &lt; 0,68): NDVI alto não quer dizer campo.</p>
+</section>
+
+<section>
+  <h2>Por que "tudo é campo" tem IoU tão alto?</h2>
+  <div class="cols meio">
+    <div>
+      <p>Se dizemos "campo" em todos os pixels:</p>
+      <ul>
+        <li class="fragment">todos os campos são acertos (TP) e não falta nenhum (FN = 0);</li>
+        <li class="fragment">todo o fundo é falso positivo (FP).</li>
+      </ul>
+      <div class="formula fragment">$$\mathrm{IoU} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}} = \frac{\text{pixels de campo}}{\text{todos os pixels}} = 0{,}68 \;\text{(validação)}$$</div>
+    </div>
+    <div class="caixa laranja fragment"><b>Cuidado</b>
+      <ul class="small">
+        <li>O IoU e o Dice de <strong>uma só classe</strong> enganam quando essa classe é a maioria.</li>
+        <li>Na pele, a lesão é minoria (27 % dos pixels da validação do ISIC): "tudo é lesão" dá IoU 0,27.</li>
+        <li>Por isso, olhamos sempre também para a resposta trivial.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="ponte">Por que a regra perde para "tudo é campo"?</p>
+</section>
+
+<!-- ============================================================ ATO 6 -->
+<section class="divisor">
+  <div class="ato">Ato 6</div>
+  <h2>Por que falhou, e como melhorar sem rótulos</h2>
+</section>
+
+<section>
+  <h2>Os campos já tinham sido colhidos</h2>
+  <div class="cols c1-2 meio">
+    <ul class="small">
+      <li>A imagem é do <strong>fim do verão</strong>: quase todos os campos são solo nu.</li>
+      <li class="fragment">Só o campo irrigado do canto está verde: é o único que a regra encontra.</li>
+      <li class="fragment">Na <strong>primavera</strong>, o mesmo lugar estava cheio de culturas.</li>
+      <li class="fragment">E o contrário: mato e árvores são verdes e não são campo. O NDVI mede <strong>vegetação</strong>, não campos.</li>
+    </ul>
+    <figure><img src="figuras/janelas.png" alt="O recorte e o NDVI na primavera e no fim do verão" style="max-height:540px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>O tempo também é informação</h2>
+  <figure><img src="figuras/otsu_verao_primavera.png" alt="Acertos e erros da regra no fim do verão e na primavera" style="max-height:400px"></figure>
+  <div class="placar duplo fragment" style="margin-top:.6em;--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI da primavera</span><span class="pista"><span class="barra" style="--v:0.331"></span></span><span class="v">0,33</span><span class="pista d"><span class="barra" style="--v:0.497"></span></span><span class="v">0,50</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Por que não usar tudo?</h2>
+  <ul>
+    <li>Cada pixel tem <strong>8 números</strong>: 4 bandas × 2 datas.</li>
+    <li class="fragment">Com 8 números já não há um histograma onde colocar um limiar.</li>
+    <li class="fragment">E 8 dimensões não se veem. Como olhar para elas?</li>
+  </ul>
+</section>
+
+<section>
+  <h2>PCA: a direção em que os pixels mais se espalham</h2>
+  <div class="cols meio">
+    <figure><img src="figuras/pca_2d.png" alt="Pixels no plano vermelho e infravermelho próximo, com as duas componentes principais" style="max-height:480px"></figure>
+    <ul class="small">
+      <li>Cada pixel é um ponto. Aqui só 2 bandas; com 8 é igual.</li>
+      <li class="fragment">Covariância dos pixels: $C = \frac{1}{N}\sum_i (x_i - \bar{x})(x_i - \bar{x})^\top$.</li>
+      <li class="fragment"><strong>1.ª componente:</strong> o autovetor de $C$ com o maior autovalor, a direção de maior variância. A 2.ª: o seguinte, perpendicular.</li>
+      <li class="fragment">Projetar: $z_i = V^\top (x_i - \bar{x})$, com as 2 primeiras componentes nas colunas de $V$.</li>
+    </ul>
+  </div>
+  <div class="cita">Pearson (1901); Hotelling (1933).</div>
+</section>
+
+<section>
+  <h2>Os nossos pixels no plano do PCA</h2>
+  <figure><img src="figuras/pca_plano.png" alt="Pixels do recorte projetados nas duas primeiras componentes, sem e com as cores da máscara" style="max-height:380px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>No nosso recorte, as 2 primeiras componentes guardam <strong>81 %</strong> da variância das 8 bandas.</li>
+    <li class="fragment">Vemos grupos: o campo irrigado fica sozinho, à direita.</li>
+    <li class="fragment">Mas, com as cores da máscara, campo e não campo se misturam no resto.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Otsu na 1.ª componente</h2>
+  <figure><img src="figuras/pca_otsu.png" alt="A primeira componente do recorte e os acertos e erros do Otsu sobre ela" style="max-height:330px"></figure>
+  <div class="placar duplo fragment small" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI da primavera</span><span class="pista"><span class="barra" style="--v:0.331"></span></span><span class="v">0,33</span><span class="pista d"><span class="barra" style="--v:0.497"></span></span><span class="v">0,50</span></div>
+    <div class="linha"><span class="nome">Otsu, 1.ª componente do PCA</span><span class="pista"><span class="barra" style="--v:0.356"></span></span><span class="v">0,36</span><span class="pista d"><span class="barra" style="--v:0.525"></span></span><span class="v">0,53</span></div>
+  </div>
+  <p class="small fragment" style="margin-top:.5em">Quase nada: a direção que mais varia não é, necessariamente, a que separa campos.</p>
+</section>
+
+<section>
+  <h2>k-means: agrupar pixels parecidos</h2>
+  <div class="cols c2-1 meio">
+    <div class="r-stack">
+      <img src="figuras/kmeans_passo0.png" alt="Pixels no plano do PCA, com dois centros iniciais">
+      <img class="fragment" src="figuras/kmeans_passo1.png" alt="Cada pixel atribuído ao centro mais próximo">
+      <img class="fragment" src="figuras/kmeans_passo2.png" alt="Centros deslocados para a média de cada grupo">
+      <img class="fragment" src="figuras/kmeans_passo3.png" alt="Grupos estáveis após repetir">
+    </div>
+    <ol class="small">
+      <li>Escolher $k$ centros.</li>
+      <li>Cada pixel vai para o centro mais próximo.</li>
+      <li>Cada centro passa para a média do seu grupo.</li>
+      <li>Repetir até nada mudar.</li>
+    </ol>
+  </div>
+  <div class="cita">Lloyd (1982). Aqui no plano do PCA; na prática, com as 8 bandas.</div>
+</section>
+
+<section>
+  <h2>O que o k-means minimiza</h2>
+  <div class="cols meio">
+    <div>
+      <div class="formula">$$J = \sum_{i=1}^{N} \big\lVert x_i - c_{g(i)} \big\rVert^2$$</div>
+      <p class="small">A soma das distâncias ao quadrado de cada pixel $x_i$ ao centro $c_{g(i)}$ do seu grupo.</p>
+      <ul class="small">
+        <li class="fragment"><strong>Atribuir</strong> cada pixel ao centro mais próximo: cada parcela só pode descer.</li>
+        <li class="fragment"><strong>Mover</strong> o centro para a média: a média é o ponto que minimiza a soma das distâncias ao quadrado.</li>
+        <li class="fragment">$J$ nunca sobe e há um número finito de partições: o algoritmo <strong>para</strong>.</li>
+      </ul>
+    </div>
+    <figure class="fragment"><img src="figuras/kmeans_custo.png" alt="Custo J a descer em cada meio passo do k-means" style="max-height:340px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Para, mas depende do início</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/kmeans_inicios.png" alt="Dois inícios diferentes do k-means com 4 grupos dão partições e custos diferentes" style="max-height:520px"></figure>
+    <ul class="small">
+      <li>No nosso recorte, $k = 4$, 8 bandas, dois inícios ao acaso: $J = 442$ e $J = 564$.</li>
+      <li class="fragment">O k-means para em um mínimo <strong>local</strong>, não necessariamente no melhor.</li>
+      <li class="fragment">Na prática: vários inícios, e fica o de menor $J$. O <strong>k-means++</strong> escolhe inícios espalhados.</li>
+    </ul>
+  </div>
+  <div class="cita">Arthur e Vassilvitskii (2007). k-means++.</div>
+</section>
+
+<section>
+  <h2>Escolhas que são nossas</h2>
+  <figure><img src="figuras/kmeans_k.png" alt="k-means com 2, 3 e 4 grupos no recorte" style="max-height:300px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li class="fragment"><strong>O número de grupos $k$:</strong> mais grupos, mais detalhe. Nenhum se chama "campo".</li>
+    <li class="fragment"><strong>A escala:</strong> as distâncias somam todas as bandas. Uma banda em outra unidade (ex.: NDVI, entre −1 e 1, ao lado de refletâncias × 10 000) quase não conta. Normalizar antes.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Grupos não são classes</h2>
+  <figure><img src="figuras/kmeans_resultado.png" alt="Grupos do k-means e acertos e erros com duas formas de escolher o grupo campo" style="max-height:300px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>O k-means não sabe qual grupo é "campo". Duas formas de escolher:</li>
+    <li class="fragment"><strong>Sem a máscara:</strong> o grupo com o NDVI mais alto. É um método que podemos usar.</li>
+    <li class="fragment"><strong>Com a máscara:</strong> o grupo que mais coincide com a referência. É trapaça (usa a resposta certa): só mostra o melhor que estes grupos permitem.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>O placar até aqui</h2>
+  <div class="placar duplo" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI da primavera</span><span class="pista"><span class="barra" style="--v:0.331"></span></span><span class="v">0,33</span><span class="pista d"><span class="barra" style="--v:0.497"></span></span><span class="v">0,50</span></div>
+    <div class="linha"><span class="nome">Otsu, 1.ª componente do PCA</span><span class="pista"><span class="barra" style="--v:0.356"></span></span><span class="v">0,36</span><span class="pista d"><span class="barra" style="--v:0.525"></span></span><span class="v">0,53</span></div>
+    <div class="linha"><span class="nome">k-means, 8 bandas</span><span class="pista"><span class="barra" style="--v:0.385"></span></span><span class="v">0,39</span><span class="pista d"><span class="barra" style="--v:0.556"></span></span><span class="v">0,56</span></div>
+    <div class="linha espreita"><span class="nome">k-means, grupo escolhido com a máscara</span><span class="pista"><span class="barra" style="--v:0.595"></span></span><span class="v">0,60</span><span class="pista d"><span class="barra" style="--v:0.746"></span></span><span class="v">0,75</span></div>
+  </div>
+  <p class="ponte">A informação está nos números, mas nenhum método passa a linha trivial. Falta saber o que é um campo.</p>
+</section>
+
+<!-- ============================================================ ATO 7 -->
+<section class="divisor">
+  <div class="ato">Ato 7</div>
+  <h2>Aprender a regra a partir de exemplos</h2>
+</section>
+
+<section>
+  <h2>As máscaras sabem o que é um campo</h2>
+  <div class="cols">
+    <div class="caixa laranja"><b>Não supervisionado</b>
+      <ul><li>Só temos as imagens.</li><li>Agrupar o que é parecido (k-means).</li><li>Os grupos não têm nome.</li></ul></div>
+    <div class="caixa verde fragment"><b>Supervisionado</b>
+      <ul><li>Temos pares (imagem, máscara).</li><li>Aprender a regra que leva de uma à outra.</li><li>A regra aprende o que é "campo".</li></ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Aprender uma função a partir de exemplos</h2>
+  <ul>
+    <li>Exemplos: $\mathcal{D} = \{(x_i, y_i)\}_{i=1}^{N}$, com $x_i$ um recorte e $y_i$ a sua máscara.</li>
+    <li class="fragment">Um modelo com parâmetros: $\hat{y} = f(x, \theta)$.</li>
+    <li class="fragment">Uma loss $\ell$ que mede o erro de cada previsão, e o $\theta$ que a torna mínima:
+      $$\hat{\theta} = \arg\min_{\theta} \frac{1}{N} \sum_{i=1}^{N} \ell\big(f(x_i, \theta),\, y_i\big)$$</li>
+    <li class="fragment">Como encontrar $\hat{\theta}$? É o Dia 2.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Treino, validação e teste</h2>
+  <div class="cols c1-2 meio">
+    <ul class="small">
+      <li><strong>Treino</strong> (1958 recortes): para aprender $\theta$.</li>
+      <li><strong>Validação</strong> (204): para escolher entre métodos.</li>
+      <li><strong>Teste</strong> (196): só no fim, uma vez.</li>
+      <li class="fragment">Os recortes são separados em <strong>blocos geográficos</strong>: vizinhos se parecem, e acertar em um vizinho do treino não é aprender.</li>
+    </ul>
+    <figure><img src="figuras/particoes.png" alt="Recortes de uma grade da Espanha coloridos por partição, em blocos de 3 por 3" style="max-height:500px"></figure>
+  </div>
+  <div class="cita">Kerner et al. (2024). Fields of The World: partição por blocos 3 × 3.</div>
+</section>
+
+<section>
+  <h2>O placar no fim do Dia 1</h2>
+  <div class="placar duplo" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI da primavera</span><span class="pista"><span class="barra" style="--v:0.331"></span></span><span class="v">0,33</span><span class="pista d"><span class="barra" style="--v:0.497"></span></span><span class="v">0,50</span></div>
+    <div class="linha"><span class="nome">Otsu, 1.ª componente do PCA</span><span class="pista"><span class="barra" style="--v:0.356"></span></span><span class="v">0,36</span><span class="pista d"><span class="barra" style="--v:0.525"></span></span><span class="v">0,53</span></div>
+    <div class="linha"><span class="nome">k-means, 8 bandas</span><span class="pista"><span class="barra" style="--v:0.385"></span></span><span class="v">0,39</span><span class="pista d"><span class="barra" style="--v:0.556"></span></span><span class="v">0,56</span></div>
+    <div class="linha espreita"><span class="nome">k-means, grupo escolhido com a máscara</span><span class="pista"><span class="barra" style="--v:.595"></span></span><span class="v">0,60</span><span class="pista d"><span class="barra" style="--v:0.746"></span></span><span class="v">0,75</span></div>
+    <div class="linha meta fragment"><span class="nome">U-Net, aprendendo com exemplos<small>Dias 2 e 3</small></span><span class="pista"><span class="barra" style="--v:0.877"></span></span><span class="v">0,88</span><span class="pista d"><span class="barra" style="--v:0.934"></span></span><span class="v">0,93</span></div>
+  </div>
+  <p class="small mute" style="margin-top:.8em">IoU e Dice de campo, agregados nos 204 recortes de validação. Só aprender com as máscaras passa a linha trivial.</p>
+</section>
+
+<section>
+  <h2>A mesma história na pele</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/pele.png" alt="Quatro lesões de pele e os acertos e erros da regra de Otsu em cada uma" style="max-height:400px">
+      <figcaption><span class="leg"><i style="background:var(--verde)"></i>acerto</span><span class="leg"><i style="background:var(--laranja)"></i>falso positivo</span><span class="leg"><i style="background:var(--magenta)"></i>falso negativo</span></figcaption></figure>
+    <div>
+      <p class="small">A mesma regra (lesão = mais escura) falha nos cantos escuros e nas lesões claras: também aqui <strong>não sabe o que é uma lesão</strong>.</p>
+      <table class="small tabela" style="width:100%;margin-bottom:.6em">
+        <tr><th>IoU, validação</th><th>campos</th><th>pele</th></tr>
+        <tr><td>resposta trivial</td><td>0,68</td><td>0,27</td></tr>
+        <tr><td>Otsu (NDVI / cinza)</td><td>0,24</td><td>0,45</td></tr>
+        <tr><td>Otsu (sat. × centro)</td><td></td><td>0,65</td></tr>
+        <tr><td>k-means</td><td>0,39</td><td>0,47</td></tr>
+        <tr><td>U-Net</td><td>0,88</td><td>0,84</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="cita">ISIC 2018 (Codella et al., 2019): 100 imagens de validação, IoU agregado. A saturação × centro foi escolhida olhando para a validação; no teste (1000 imagens) dá 0,63.</div>
+</section>
+
+<section>
+  <h2>Mais à frente: um só clique</h2>
+  <figure><img src="figuras/abertura_sam_clique.png" alt="Um clique em um campo e a máscara que o SAM 2 devolve" style="max-height:440px"></figure>
+  <p class="small" style="margin-top:.4em">No Dia 4, os modelos de fundação: o SAM 2 segmenta um campo a partir de um único clique, sem ter sido treinado no FTW.</p>
+  <div class="cita">Ravi et al. (2024). SAM 2: Segment Anything in Images and Videos.</div>
+</section>
+
+<section>
+  <h2>A seguir</h2>
+  <div class="cols">
+    <div class="caixa verde"><b>Prática (90 min)</b>
+      <ul>
+        <li>Abrir recortes, bandas e máscaras</li>
+        <li>NDVI e o Otsu feito à mão</li>
+        <li>Precision, recall, IoU e Dice; a linha trivial</li>
+        <li>Fim do verão vs. primavera</li>
+        <li>PCA e k-means com as 8 bandas</li>
+        <li><strong>Desafio:</strong> bater 0,39 sem usar a máscara</li>
+      </ul></div>
+    <div class="caixa"><b>Amanhã</b>
+      <p>Como é que um modelo <strong>aprende</strong> uma regra a partir de exemplos?</p></div>
+  </div>
+</section>
+
+</div></div>
+
+<script src="../vendor/reveal/reveal.js"></script>
+<script src="../vendor/reveal/plugin/math.js"></script>
+<script src="../vendor/reveal/plugin/highlight.js"></script>
+<script src="../vendor/reveal/plugin/notes.js"></script>
+<script src="../vendor/reveal/plugin/zoom.js"></script>
+<script>
+{
+  Reveal.initialize({
+    width: 1280, height: 720, margin: 0.05,
+    center: false, hash: true, slideNumber: "c/t", showSlideNumber: "all",
+    transition: "fade", transitionSpeed: "fast", backgroundTransition: "none",
+    controls: false, progress: true,
+    katex: { local: "../vendor/katex" },
+    plugins: [RevealMath.KaTeX, RevealHighlight, RevealNotes, RevealZoom],
+  });
+
+  const botao = document.getElementById("botaoEcra");
+  const raiz = document.documentElement;
+  botao.addEventListener("click", () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else raiz.requestFullscreen().catch(() => {});
+    } catch (e) {}
+    botao.blur();
+  });
+  document.addEventListener("fullscreenchange", () => raiz.classList.toggle("ecra-inteiro", !!document.fullscreenElement));
+}
+</script>
+</body>
+</html>

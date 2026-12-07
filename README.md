@@ -67,6 +67,7 @@ Depois volta a correr o notebook de verificação: a última parte diz se o PyTo
 ## Organização
 
 ```
+aulas/                 os slides de cada dia (abrir aulas/dia1/index.html no navegador)
 baixar_dados.py        baixa os recortes do curso da fonte oficial
 dados/recortes.csv     a lista dos recortes do curso (país, recorte, partição: train / val / test)
 dados/sen1floods11.csv a lista dos recortes de água (Sen1Floods11, partições oficiais)
@@ -77,6 +78,8 @@ mlsi/                  a biblioteca do curso
   verificar.py         testes para os exercícios
 notebooks/             um notebook por dia
 ```
+
+Os slides funcionam sem internet: basta abrir o `index.html` de cada dia no navegador (tecla F para ecrã inteiro).
 
 Nos notebooks, os exercícios estão marcados com ✏️ e as partes por completar com `raise NotImplementedError`.
 

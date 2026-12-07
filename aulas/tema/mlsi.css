@@ -1,0 +1,199 @@
+/* Tema dos slides do curso Machine Learning e Segmentação de Imagens.
+   Paleta: a mesma dos slides do ML2 (palette.gpl, "Pastel #9").
+   Tipos: Archivo (títulos) e Inter (texto), servidos localmente em ../vendor/fonts. */
+
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(../vendor/fonts/inter-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(../vendor/fonts/inter-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113; }
+@font-face { font-family: "Inter Variable"; font-style: italic; font-weight: 100 900; font-display: swap;
+  src: url(../vendor/fonts/inter-latin-wght-italic.woff2) format("woff2-variations"); }
+@font-face { font-family: "Archivo Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(../vendor/fonts/archivo-latin-wght-normal.woff2) format("woff2-variations"); }
+
+:root {
+  --azul: #3289CD; --azul-c: #C6DEF1;
+  --verde: #56A998; --verde-c: #C9E4DE;
+  --laranja: #DF6E20; --laranja-c: #F7D9C4;
+  --amarelo: #E4AC16; --amarelo-c: #FAEDCB;
+  --magenta: #CF3086; --magenta-c: #F2C6DE;
+  --roxo: #713AC5; --roxo-c: #DBCDF0;
+  --tinta: #1d1d1f; --cinza: #5f6368; --linha: #e4e4e7;
+  --titulo: #1f5f94;
+
+  --r-background-color: #ffffff;
+  --r-main-font: "Inter Variable", system-ui, sans-serif;
+  --r-main-font-size: 30px;
+  --r-main-color: var(--tinta);
+  --r-heading-font: "Archivo Variable", "Inter Variable", sans-serif;
+  --r-heading-color: var(--titulo);
+  --r-heading-text-transform: none;
+  --r-heading-letter-spacing: -0.015em;
+  --r-heading-font-weight: 700;
+  --r-heading-line-height: 1.1;
+  --r-link-color: var(--azul);
+  --r-selection-background-color: var(--azul-c);
+  --r-code-font: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.reveal-viewport { background: #fff; }
+.reveal { font-family: var(--r-main-font); font-size: var(--r-main-font-size); color: var(--r-main-color); line-height: 1.4; }
+.reveal .slides { text-align: left; }
+.reveal .slides section { height: 100%; padding: 8px 0 0; box-sizing: border-box; }
+
+.reveal h1, .reveal h2, .reveal h3 { font-family: var(--r-heading-font); color: var(--r-heading-color); font-weight: 700;
+  letter-spacing: var(--r-heading-letter-spacing); line-height: var(--r-heading-line-height); margin: 0 0 .55em; text-wrap: balance; }
+.reveal h1 { font-size: 2.1em; }
+.reveal h2 { font-size: 1.45em; }
+.reveal h3 { font-size: 1.05em; color: var(--tinta); margin-bottom: .35em; }
+.reveal p { margin: 0 0 .6em; }
+.reveal ul, .reveal ol { display: block; margin: 0 0 .6em 1.1em; }
+.reveal li { margin: .28em 0; }
+.reveal li::marker { color: var(--azul); }
+.reveal strong { font-weight: 650; }
+.reveal .mute { color: var(--cinza); }
+.reveal .small { font-size: .8em; }
+.reveal :is(span, strong, em, b).azul { color: var(--azul); } .reveal :is(span, strong, em, b).verde { color: #2f7d6d; } .reveal :is(span, strong, em, b).laranja { color: var(--laranja); } .reveal :is(span, strong, em, b).magenta { color: var(--magenta); }
+
+/* Diapositivo de título */
+.reveal section.titulo { display: flex !important; flex-direction: column; justify-content: center; height: 100%; }
+.reveal section.titulo .curso { font-size: .8em; color: var(--azul); font-weight: 600; margin-bottom: .8em; }
+.reveal section.titulo h1 { font-size: 1.9em; max-width: 21em; color: var(--tinta); }
+.reveal section.titulo .autor { margin-top: 1.4em; font-size: .78em; color: var(--cinza); line-height: 1.5; }
+.reveal section.titulo .autor b { color: var(--tinta); font-weight: 650; }
+.reveal section.titulo .logos { position: absolute; left: 0; right: 0; bottom: 40px; display: flex; align-items: center; justify-content: space-between; }
+.reveal section.titulo .logos img { margin: 0; height: 86px; width: auto; }
+.reveal section.titulo .logos span { font-size: .62em; color: var(--cinza); text-align: center; }
+.reveal section.titulo .faixa { position: absolute; left: -60px; right: -60px; bottom: -40px; height: 26px;
+  background: linear-gradient(90deg, var(--azul) 0 40%, var(--verde) 40% 70%, var(--amarelo) 70% 85%, var(--laranja) 85%); }
+
+/* Divisor de secção (como o \AtBeginSection dos slides do ML2) */
+.reveal section.divisor { display: flex !important; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.reveal section.divisor h2 { font-size: 2em; margin: .45em 0; }
+.reveal section.divisor::before, .reveal section.divisor::after { content: ""; width: 55%; height: 2px; background: var(--titulo); }
+.reveal section.divisor .num { position: absolute; top: 34%; font-size: .75em; color: var(--cinza); }
+
+/* Roteiro */
+.reveal ol.roteiro { counter-reset: r; list-style: none; margin: .4em 0 0; padding: 0; }
+.reveal ol.roteiro li { counter-increment: r; display: grid; grid-template-columns: 2.2em auto 1fr; align-items: baseline; padding: .38em 0; border-bottom: 1px solid var(--linha); margin: 0; }
+.reveal ol.roteiro li::before { content: counter(r); font-family: var(--r-heading-font); font-weight: 700; color: var(--azul); font-size: 1.1em; }
+.reveal ol.roteiro li span { color: var(--cinza); font-size: .72em; margin-left: .8em; }
+
+/* Colunas */
+.reveal .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+.reveal .cols.c2-1 { grid-template-columns: 2fr 1fr; }
+.reveal .cols.c1-2 { grid-template-columns: 1fr 2fr; }
+.reveal .cols.meio { align-items: center; }
+
+/* Caixas (blocos do beamer) */
+.reveal .caixa { border-radius: 8px; overflow: hidden; background: #f4f9fd; margin: 0 0 .7em; font-size: .9em; }
+.reveal .caixa > b:first-child { display: block; background: var(--azul-c); color: var(--titulo); padding: .32em .8em; font-weight: 650; }
+.reveal .caixa > div, .reveal .caixa > p, .reveal .caixa > ul { padding: .5em .8em; margin: 0; }
+.reveal .caixa > ul { padding-left: 1.9em; }
+.reveal .caixa.verde { background: #f1f8f6; } .reveal .caixa.verde > b:first-child { background: var(--verde-c); color: #23685b; }
+.reveal .caixa.laranja { background: #fdf6f1; } .reveal .caixa.laranja > b:first-child { background: var(--laranja-c); color: #9a4612; }
+
+/* Figuras */
+.reveal figure { margin: 0; }
+.reveal figure img { display: block; max-width: 100%; max-height: 470px; margin: 0 auto; }
+.reveal figcaption { font-size: .62em; color: var(--cinza); text-align: center; margin-top: .3em; }
+
+/* Fórmulas */
+.reveal .formula { font-size: 1.05em; margin: .5em 0 .8em; }
+.reveal .katex { font-size: 1.05em; }
+
+/* Legenda de cores inline */
+.reveal .leg { display: inline-flex; align-items: center; gap: .35em; margin-right: 1.1em; font-size: .75em; color: var(--cinza); }
+.reveal .leg i { width: .85em; height: .85em; border-radius: 2px; display: inline-block; }
+
+/* Caixa de citação no canto inferior (como \citepaper) */
+.reveal .cita { position: absolute; right: 0; bottom: 34px; max-width: 62%; font-size: .5em; color: var(--cinza);
+  background: #f6f6f7; border-left: 3px solid var(--azul-c); padding: .35em .7em; line-height: 1.35; }
+
+/* Código */
+.reveal pre { position: relative; display: block; width: 100%; margin: .2em 0 .6em; box-shadow: none; font-size: .66em; text-align: left; word-wrap: break-word; }
+.reveal pre code { display: block; overflow: auto; word-wrap: normal; }
+.reveal .hljs-ln-code, .reveal .hljs-ln-numbers { border: 0; padding: 0; }
+.reveal .hljs-ln-numbers { padding-right: 1em; user-select: none; }
+.reveal pre code { border-radius: 8px; padding: .8em 1em; max-height: 470px; background: #f6f8fa; color: #24292f; line-height: 1.45; }
+.reveal code { font-family: var(--r-code-font); }
+.reveal :not(pre) > code { background: #f1f3f5; padding: .05em .3em; border-radius: 4px; font-size: .88em; }
+.hljs-comment, .hljs-quote { color: #6e7781; font-style: italic; }
+.hljs-keyword, .hljs-built_in, .hljs-literal { color: #8250df; }
+.hljs-string { color: #0a7a5c; } .hljs-number { color: #b35900; }
+.hljs-title, .hljs-title.function_ { color: #1f5f94; }
+.reveal .hljs-ln-numbers { color: #aaa; }
+.reveal pre code .highlight-line { background: rgba(50, 137, 205, .12); }
+
+/* Fragmentos que aparecem a esbater */
+.reveal .fragment.realce-atual.current-fragment { color: var(--magenta); }
+
+/* Rodapé e número do diapositivo */
+.reveal .slide-number { background: none; color: var(--cinza); font-family: var(--r-main-font); font-size: 15px; right: 22px; bottom: 14px; }
+.rodape { position: fixed; left: 22px; bottom: 14px; font-size: 15px; color: var(--cinza); font-family: "Inter Variable", system-ui, sans-serif; z-index: 20; pointer-events: none; }
+.reveal .progress { color: var(--azul); height: 4px; }
+
+/* Botão de ecrã inteiro */
+.botao-ecra { position: fixed; top: 14px; right: 14px; z-index: 30; width: 40px; height: 40px; border-radius: 8px;
+  border: 1px solid var(--linha); background: rgba(255,255,255,.9); color: var(--cinza); cursor: pointer;
+  display: grid; place-items: center; opacity: .55; transition: opacity .2s; }
+.botao-ecra:hover, .botao-ecra:focus-visible { opacity: 1; color: var(--azul); outline: none; border-color: var(--azul); }
+.botao-ecra svg { width: 20px; height: 20px; }
+.botao-ecra .sair, .ecra-inteiro .botao-ecra .entrar { display: none; }
+.ecra-inteiro .botao-ecra .sair { display: block; }
+.ecra-inteiro .botao-ecra { opacity: 0; }
+.ecra-inteiro .botao-ecra:hover, .ecra-inteiro .botao-ecra:focus-visible { opacity: 1; }
+
+@media print { .botao-ecra, .rodape { display: none; } }
+
+/* Ato: rótulo no divisor de secção */
+.reveal section.divisor .ato { font-size: .62em; font-weight: 650; color: var(--azul); letter-spacing: .02em; margin-bottom: .2em; }
+
+/* Ponte para o ato seguinte (causa → efeito) */
+.reveal .ponte { position: absolute; left: 0; bottom: 34px; font-size: .8em; color: var(--titulo); font-weight: 600; }
+.reveal .ponte::before { content: "→ "; color: var(--azul); }
+
+/* Figuras grandes */
+.reveal figure.grande img { max-height: 540px; }
+.reveal figure.media img { max-height: 400px; }
+
+/* Placar */
+.reveal .placar { display: grid; gap: .45em; margin-top: .3em; font-size: .82em; }
+.reveal .placar .linha { display: grid; grid-template-columns: 17em 1fr 3em; align-items: center; gap: .7em; }
+.reveal .placar .pista { display: block; height: 1.05em; background: #f1f3f5; border-radius: 3px; overflow: hidden; }
+.reveal .placar .barra { display: block; height: 100%; width: calc(var(--v) * 100%); background: var(--azul); border-radius: 3px; }
+.reveal .placar .linha.espreita .barra { background: repeating-linear-gradient(45deg, var(--azul-c) 0 6px, #a9cbe6 6px 12px); }
+.reveal .placar .linha.meta .barra { background: var(--verde); }
+.reveal .placar .linha.vazia .barra { width: 0; }
+.reveal .placar .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+.reveal .placar .nome small { display: block; color: var(--cinza); font-size: .75em; font-weight: 400; }
+
+/* Pilha de figuras que se substituem (r-stack do reveal) */
+.reveal .r-stack img { max-height: 520px; }
+
+/* Placar: linha trivial (referência) e marcador vertical em todas as pistas (--t no .placar) */
+.reveal .placar .pista { position: relative; }
+.reveal .placar .pista::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--t, -1) * 100%); border-left: 2px dashed #6b7280; }
+.reveal .placar .linha.trivial .barra { background: repeating-linear-gradient(90deg, #c9ced4 0 8px, #dde1e5 8px 12px); }
+.reveal .placar .linha.trivial .nome, .reveal .placar .linha.trivial .v { color: #5f6368; }
+
+/* Tabela simples de números */
+.reveal table.tabela { border-collapse: collapse; }
+.reveal table.tabela th, .reveal table.tabela td { padding: .25em .7em; text-align: right; border-bottom: 1px solid #e3e6ea; font-variant-numeric: tabular-nums; }
+.reveal table.tabela th { font-weight: 600; color: var(--cinza); border-bottom: 2px solid #cfd4da; }
+.reveal table.tabela td:first-child, .reveal table.tabela th:first-child { text-align: left; }
+
+/* Fila de caixas ligadas por setas (ex.: os quatro universos) */
+.reveal .fila { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; align-items: stretch; gap: .4em; }
+.reveal .fila .seta { align-self: center; color: var(--azul); font-size: 1.4em; }
+.reveal .fila .caixa { margin: 0; font-size: .72em; }
+.reveal .fila .caixa .nosso { margin-top: .6em; padding-top: .5em; border-top: 1px solid #d5dbe1; color: #2b2f33; }
+
+/* Placar com duas métricas (IoU e Dice): .placar.duplo, marcadores --t (IoU) e --t2 (Dice) */
+.reveal .placar.duplo .linha { grid-template-columns: 15em 1fr 2.6em 1fr 2.6em; }
+.reveal .placar .pista.d::after { left: calc(var(--t2, -1) * 100%); }
+.reveal .placar .linha.cab span { font-size: .8em; color: var(--cinza); font-weight: 600; }
+.reveal .placar .linha.cab span:nth-child(2), .reveal .placar .linha.cab span:nth-child(4) { grid-column: span 2; }
+.reveal .placar .linha.cab span:first-child { font-weight: 400; font-style: italic; }
