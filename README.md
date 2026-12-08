@@ -36,7 +36,7 @@ pip install -r requirements.txt
 
 ```bash
 python baixar_dados.py --particoes val test   # chega para o Dia 1 (~400 recortes, ~0,5 GB)
-python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 3
+python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 2
 python baixar_dados.py --agua --particoes val test   # água (Sen1Floods11, ~180 recortes, ~0,4 GB): extra do Dia 1
 ```
 
@@ -64,6 +64,18 @@ O PyTorch instala-se à parte, porque o comando depende da tua máquina. Com o a
 Se tiveres dúvidas, a página [pytorch.org/get-started](https://pytorch.org/get-started/locally/) dá o comando certo para o teu sistema.
 Depois volta a correr o notebook de verificação: a última parte diz se o PyTorch vê a GPU.
 
+## 5. Antes do Dia 2
+
+O Dia 2 treina redes com os recortes de treino. Antes da aula:
+
+- baixar **todos** os recortes (`python baixar_dados.py`, ~2,7 GB): o treino é usado pela primeira vez;
+- instalar o PyTorch (secção 4); o `torchvision` não é preciso no Dia 2, mas é nos dias seguintes;
+- ter as métricas do Dia 1 completas em `mlsi/metricas.py` (o placar do Dia 2 usa-as).
+
+O notebook do Dia 2 lê o treino inteiro para a memória (~2 GB de RAM). Com uma GPU, cada treino leva de segundos a
+poucos minutos. Sem GPU, o notebook passa sozinho para uma versão leve (menos recortes, pedaços de 128 × 128 e menos
+épocas), mais lenta mas possível.
+
 ## Organização
 
 ```
@@ -75,6 +87,7 @@ mlsi/                  a biblioteca do curso
   dados.py             ler recortes e percorrer partições
   visual.py            cor verdadeira, falsa cor, máscaras, mapa de erros
   metricas.py          precisão, sensibilidade, IoU, Dice; avaliar uma regra numa partição; placar
+  treino.py            Dia 2 em diante (PyTorch): Dataset, normalização, laço de treino, curvas, avaliar uma rede
   verificar.py         testes para os exercícios
 notebooks/             um notebook por dia
 ```

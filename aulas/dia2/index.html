@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dia 2 · Como uma máquina aprende a regra?</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/reveal/reset.css">
+<link rel="stylesheet" href="../vendor/reveal/reveal.css">
+<link rel="stylesheet" href="../tema/mlsi.css">
+<style>
+  /* Componentes só do Dia 2: grades numéricas (convolução, pooling) e cadeias de caixas (retropropagação, arquitetura) */
+  .reveal .grade { display: inline-grid; gap: 3px; font-variant-numeric: tabular-nums; vertical-align: middle; }
+  .reveal .grade span { width: 1.75em; height: 1.75em; display: grid; place-items: center; background: #f1f3f5; border-radius: 3px; font-size: .8em; }
+  .reveal .grade span.j { background: var(--azul-c); color: var(--titulo); font-weight: 650; }
+  .reveal .grade span.f { background: var(--amarelo-c); font-weight: 650; }
+  .reveal .grade span.r { background: var(--magenta-c); color: #8a1d58; font-weight: 700; }
+  .reveal .g5 { grid-template-columns: repeat(5, 1.75em); }
+  .reveal .g4 { grid-template-columns: repeat(4, 1.75em); }
+  .reveal .g3 { grid-template-columns: repeat(3, 1.75em); }
+  .reveal .g2 { grid-template-columns: repeat(2, 1.75em); }
+  .reveal .conta { display: flex; align-items: center; gap: .7em; justify-content: center; }
+  .reveal .conta .op { font-size: 1.3em; color: var(--cinza); }
+  .reveal .conta figure figcaption { font-size: .55em; }
+  .reveal .cadeia { display: flex; align-items: stretch; gap: .35em; justify-content: center; font-size: .72em; }
+  .reveal .cadeia .no { background: #f4f9fd; border: 1px solid var(--azul-c); border-radius: 8px; padding: .35em .6em; text-align: center; line-height: 1.3; }
+  .reveal .cadeia .no b { display: block; color: var(--titulo); font-weight: 650; }
+  .reveal .cadeia .no .fw { color: var(--azul); font-weight: 650; }
+  .reveal .cadeia .no .bw { color: var(--magenta); font-weight: 650; }
+  .reveal .cadeia .no.cinza { background: #f6f6f7; border-color: #ddd; }
+  .reveal .cadeia .no.verde { background: #f1f8f6; border-color: var(--verde-c); }
+  .reveal .cadeia .no.amarelo { background: #fdf8ea; border-color: var(--amarelo-c); }
+  .reveal .cadeia .seta { align-self: center; color: var(--azul); font-size: 1.2em; }
+  .reveal .bw-linha { color: var(--magenta); }
+  .reveal .grande-num { font-family: var(--r-heading-font); font-size: 2.2em; font-weight: 700; color: var(--titulo); line-height: 1; }
+  .reveal .placar.duplo.compacto { gap: .3em; font-size: .74em; }
+  .reveal .svgfig { display: block; margin: 0 auto; }
+  .reveal .svgfig text { font-family: "Inter Variable", system-ui, sans-serif; }
+</style>
+</head>
+<body>
+
+<button class="botao-ecra" id="botaoEcra" title="Tela cheia (tecla F)" aria-label="Tela cheia">
+  <svg class="entrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
+<div class="rodape">Machine Learning e Segmentação de Imagens · Dia 2</div>
+
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ TÍTULO -->
+<section class="titulo">
+  <div class="curso">Machine Learning e Segmentação de Imagens · Dia 2</div>
+  <h1>Redes neurais e CNNs: como uma máquina aprende a regra</h1>
+  <div class="autor"><b>Francisco Ganacim</b><br>IMPA, Instituto de Matemática Pura e Aplicada</div>
+  <div class="logos"><img src="../tema/logos/impa.png" alt="IMPA"><span>Minicurso na Universidade de Cabo Verde (Uni-CV)</span><img src="../tema/logos/unicv.svg" alt="Universidade de Cabo Verde (Uni-CV)"></div>
+  <div class="faixa"></div>
+</section>
+
+<!-- ============================================================ ATO 0 -->
+<section>
+  <h2>Onde paramos</h2>
+  <div class="placar duplo" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI do fim do verão</span><span class="pista"><span class="barra" style="--v:0.243"></span></span><span class="v">0,24</span><span class="pista d"><span class="barra" style="--v:0.391"></span></span><span class="v">0,39</span></div>
+    <div class="linha"><span class="nome">Otsu, NDVI da primavera</span><span class="pista"><span class="barra" style="--v:0.331"></span></span><span class="v">0,33</span><span class="pista d"><span class="barra" style="--v:0.497"></span></span><span class="v">0,50</span></div>
+    <div class="linha"><span class="nome">Otsu, 1.ª componente do PCA</span><span class="pista"><span class="barra" style="--v:0.356"></span></span><span class="v">0,36</span><span class="pista d"><span class="barra" style="--v:0.525"></span></span><span class="v">0,53</span></div>
+    <div class="linha"><span class="nome">k-means, 8 bandas</span><span class="pista"><span class="barra" style="--v:0.385"></span></span><span class="v">0,39</span><span class="pista d"><span class="barra" style="--v:0.556"></span></span><span class="v">0,56</span></div>
+  </div>
+  <p class="small mute" style="margin-top:.8em">Nenhuma regra que escolhemos passa a linha trivial.</p>
+</section>
+
+<section>
+  <h2>Quem escolheu a regra?</h2>
+  <div class="cols c2-1 meio">
+    <div>
+      <p>Em "campo se NDVI &gt; $t$", fomos <strong>nós</strong> que escolhemos:</p>
+      <ul>
+        <li class="fragment">o número: o NDVI;</li>
+        <li class="fragment">o lado: maior que $t$;</li>
+        <li class="fragment">o limiar: o Otsu.</li>
+      </ul>
+      <p class="fragment">Os <strong>1&#8239;958 recortes de treino</strong>, com as suas máscaras, ficaram sem uso.</p>
+    </div>
+    <div class="caixa verde fragment">
+      <b>Hoje</b>
+      <p>Aprender a regra $f(x;\theta)$ a partir de pares (imagem, máscara):</p>
+      <p style="font-size:.85em">$$\hat\theta = \arg\min_\theta \tfrac1N \textstyle\sum_i \ell\big(f(x_i;\theta),\,y_i\big)$$</p>
+    </div>
+  </div>
+  <p class="ponte">Qual é o $f$ mais simples que dá para aprender?</p>
+</section>
+
+<section>
+  <h2>O dia de hoje</h2>
+  <ol class="roteiro">
+    <li>Qual é a regra mais simples que dá para aprender?<span>regressão linear e logística: um neurônio</span></li>
+    <li>Como achar os pesos?<span>máxima verossimilhança e descida do gradiente</span></li>
+    <li>E se uma reta não separa?<span>camadas e retropropagação</span></li>
+    <li>Um pixel sozinho basta?<span>convolução</span></li>
+    <li>Como ver mais longe?<span>campo receptivo e pooling</span></li>
+    <li>Aprendeu ou decorou?<span>overfitting</span></li>
+    <li>O placar e a pergunta de amanhã</li>
+  </ol>
+</section>
+
+<!-- ============================================================ ATO 1 -->
+<section class="divisor">
+  <div class="ato">Ato 1</div>
+  <h2>Qual é a regra mais simples que dá para aprender?</h2>
+</section>
+
+<section>
+  <h2>Com as 8 bandas: uma regressão linear</h2>
+  <div class="cols meio">
+    <svg class="svgfig" viewBox="0 0 560 330" width="620" height="365" aria-label="Desenho de uma regressão linear: entradas, pesos e soma">
+      <defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3289CD"/></marker></defs>
+      <g font-size="20" fill="#1d1d1f">
+        <g stroke="#9bb8d3" stroke-width="2">
+          <line x1="78" y1="45" x2="268" y2="165"/><line x1="78" y1="110" x2="268" y2="165"/>
+          <line x1="78" y1="220" x2="268" y2="165"/><line x1="78" y1="285" x2="268" y2="165"/>
+        </g>
+        <g fill="#C6DEF1" stroke="#3289CD" stroke-width="2">
+          <circle cx="55" cy="45" r="23"/><circle cx="55" cy="110" r="23"/><circle cx="55" cy="220" r="23"/><circle cx="55" cy="285" r="23"/>
+        </g>
+        <text x="55" y="52" text-anchor="middle">x₁</text><text x="55" y="117" text-anchor="middle">x₂</text>
+        <text x="55" y="172" text-anchor="middle" fill="#888">⋮</text>
+        <text x="55" y="227" text-anchor="middle">x₇</text><text x="55" y="292" text-anchor="middle">x₈</text>
+        <text x="150" y="78" fill="#CF3086" font-size="18">w₁</text><text x="150" y="128" fill="#CF3086" font-size="18">w₂</text>
+        <text x="150" y="222" fill="#CF3086" font-size="18">w₇</text><text x="150" y="268" fill="#CF3086" font-size="18">w₈</text>
+        <circle cx="300" cy="165" r="36" fill="#FAEDCB" stroke="#E4AC16" stroke-width="2.5"/>
+        <text x="300" y="174" text-anchor="middle" font-size="28">Σ</text>
+        <text x="300" y="235" text-anchor="middle" font-size="18" fill="#5f6368">+ b</text>
+        <line x1="336" y1="165" x2="412" y2="165" stroke="#3289CD" stroke-width="2.5" marker-end="url(#ponta)"/>
+        <text x="432" y="172" text-anchor="middle" font-size="22">z</text>
+      </g>
+    </svg>
+    <div>
+      <div class="formula">$$z = w_1 x_1 + \dots + w_8 x_8 + b$$</div>
+      <ul class="small">
+        <li>Uma soma ponderada dos 8 números do pixel, mais um viés: é uma <strong>regressão linear</strong>.</li>
+        <li class="fragment">Em redes neurais, o mesmo objeto se chama <strong>neurônio</strong>: entradas, pesos e soma (e uma ativação, mais adiante).</li>
+        <li class="fragment">Campo se $z &gt; 0{,}5$ (os rótulos são 0 e 1): a fronteira $z = 0{,}5$ é um <strong>hiperplano</strong> (no plano, uma reta).</li>
+        <li class="fragment">Ninguém sabe escolher estes <strong>9 números</strong> à mão. É isso que o aprendizado vai fazer.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Regressão linear: um exemplo</h2>
+  <figure><img src="figuras/regressao_linear.png" alt="Três pixels do recorte da aula e a reta da regressão linear do infravermelho, com a previsão de cada um" style="max-height:380px"></figure>
+  <div class="cols" style="font-size:.66em;margin-top:.2em">
+    <ul>
+      <li>Um número só: o <strong>infravermelho</strong> (B08). Cada ponto, um pixel de treino: campo ($y = 1$) ou não ($y = 0$).</li>
+      <li class="fragment">A reta mais perto dos 0 e 1: $\min \sum_i (y_i - \hat y_i)^2$. Campo se $\hat y &gt; 0{,}5$ (B08 &gt; 0,236).</li>
+    </ul>
+    <ul class="fragment">
+      <li><strong>B</strong> (não campo, B08 = 0,20): $\hat y = 0{,}40$ → não campo. <strong>C</strong> (campo, 0,27): $0{,}60$ → campo.</li>
+      <li><strong>A</strong> (campo, 0,45): $\hat y = 1{,}12$. <strong>Mais que 1</strong>: não é uma probabilidade.</li>
+    </ul>
+  </div>
+  <div class="cita">Reta ajustada em 200 mil pixels de treino do FTW; A, B e C são pixels do recorte da aula.</div>
+</section>
+
+<section>
+  <h2>Mais um passo: a sigmoide na saída</h2>
+  <div class="cols meio">
+    <svg class="svgfig" viewBox="0 0 560 330" width="620" height="365" aria-label="Desenho de um neurônio: entradas, pesos, soma e sigmoide">
+      <defs><marker id="ponta2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3289CD"/></marker></defs>
+      <g font-size="20" fill="#1d1d1f">
+        <g stroke="#9bb8d3" stroke-width="2">
+          <line x1="78" y1="45" x2="268" y2="165"/><line x1="78" y1="110" x2="268" y2="165"/>
+          <line x1="78" y1="220" x2="268" y2="165"/><line x1="78" y1="285" x2="268" y2="165"/>
+        </g>
+        <g fill="#C6DEF1" stroke="#3289CD" stroke-width="2">
+          <circle cx="55" cy="45" r="23"/><circle cx="55" cy="110" r="23"/><circle cx="55" cy="220" r="23"/><circle cx="55" cy="285" r="23"/>
+        </g>
+        <text x="55" y="52" text-anchor="middle">x₁</text><text x="55" y="117" text-anchor="middle">x₂</text>
+        <text x="55" y="172" text-anchor="middle" fill="#888">⋮</text>
+        <text x="55" y="227" text-anchor="middle">x₇</text><text x="55" y="292" text-anchor="middle">x₈</text>
+        <text x="150" y="78" fill="#CF3086" font-size="18">w₁</text><text x="150" y="128" fill="#CF3086" font-size="18">w₂</text>
+        <text x="150" y="222" fill="#CF3086" font-size="18">w₇</text><text x="150" y="268" fill="#CF3086" font-size="18">w₈</text>
+        <circle cx="300" cy="165" r="36" fill="#FAEDCB" stroke="#E4AC16" stroke-width="2.5"/>
+        <text x="300" y="174" text-anchor="middle" font-size="28">Σ</text>
+        <text x="300" y="235" text-anchor="middle" font-size="18" fill="#5f6368">+ b</text>
+        <line x1="336" y1="165" x2="392" y2="165" stroke="#3289CD" stroke-width="2.5" marker-end="url(#ponta2)"/>
+        <text x="362" y="152" text-anchor="middle" font-size="18">z</text>
+        <rect x="396" y="135" width="62" height="60" rx="8" fill="#C9E4DE" stroke="#56A998" stroke-width="2.5"/>
+        <text x="427" y="173" text-anchor="middle" font-size="24">σ</text>
+        <line x1="458" y1="165" x2="512" y2="165" stroke="#3289CD" stroke-width="2.5" marker-end="url(#ponta2)"/>
+        <text x="530" y="172" text-anchor="middle" font-size="22">p</text>
+      </g>
+    </svg>
+    <div>
+      <div class="formula">$$z = \mathbf{w}\cdot\mathbf{x} + b, \qquad p = \sigma(z)$$</div>
+      <ul class="small">
+        <li>A mesma soma ponderada de antes, mas $z$ passa por uma função $\sigma$ antes de sair.</li>
+        <li class="fragment">Em redes neurais, essa função se chama <strong>ativação</strong>: soma + ativação = <strong>neurônio</strong>.</li>
+        <li class="fragment">Para que serve? Para a saída ser uma <strong>probabilidade</strong>, entre 0 e 1.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Uma probabilidade: a regressão logística</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <div class="formula">$$p = \sigma(z) = \frac{1}{1 + e^{-z}}$$</div>
+      <ul class="small">
+        <li>$p$ entre 0 e 1: a probabilidade de "campo".</li>
+        <li>Campo se $p &gt; 0{,}5$, isto é, $z &gt; 0$: de novo um hiperplano.</li>
+        <li class="fragment">$z$ muito grande: quase certeza. Perto de 0: dúvida.</li>
+        <li class="fragment">Regressão linear + sigmoide = <strong>regressão logística</strong>: o classificador mais simples. Aqui, ele classifica <strong>cada pixel</strong>.</li>
+      </ul>
+    </div>
+    <figure><img src="figuras/sigmoide.png" alt="Gráfico da sigmoide" style="max-height:380px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Regressão logística: um exemplo</h2>
+  <figure><img src="figuras/regressao_logistica.png" alt="Os mesmos três pixels com a curva da regressão logística e a fração de campo por faixa" style="max-height:380px"></figure>
+  <div class="cols" style="font-size:.66em;margin-top:.2em">
+    <ul>
+      <li>Pontos pretos: a <strong>fração de campo</strong> em cada faixa de B08. A curva em S fica entre 0 e 1 e os acompanha.</li>
+      <li class="fragment">Campo se $p &gt; 0{,}5$ (B08 &gt; 0,245).</li>
+    </ul>
+    <ul class="fragment">
+      <li><strong>B</strong>: $p = 0{,}32$ → não campo. <strong>C</strong>: $p = 0{,}62$ → campo.</li>
+      <li><strong>A</strong>: $p = 0{,}98$: quase certeza, mas <strong>nunca passa de 1</strong>. É uma probabilidade.</li>
+    </ul>
+  </div>
+  <div class="cita">Curva ajustada nos mesmos 200 mil pixels de treino; A, B e C são pixels do recorte da aula.</div>
+</section>
+
+<section>
+  <h2>As duas juntas</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/regressoes_intuicao.png" alt="Pixels de treino com rótulo 0 ou 1 em função do infravermelho, com a reta da regressão linear e a curva da logística" style="max-height:440px"></figure>
+    <ul class="small">
+      <li><strong class="azul">Linear:</strong> uma reta; não é uma probabilidade.</li>
+      <li><strong class="magenta">Logística:</strong> uma curva em S; é a fração de campo.</li>
+      <li class="fragment">Os limiares quase coincidem: B08 &gt; 0,236 e &gt; 0,245. Como <strong>classificadores</strong>, quase iguais.</li>
+      <li class="fragment">Nestes pixels, IoU de campo: linear 0,72, logística 0,72.</li>
+    </ul>
+  </div>
+  <div class="cita">Um número só, para desenhar: o infravermelho (B08) do fim do verão, em 200 mil pixels de treino do FTW.</div>
+</section>
+
+<section>
+  <h2>A fronteira de decisão com as 8 bandas</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/fronteira_pca.png" alt="Pixels de treino no plano das duas primeiras componentes do PCA, com as fronteiras das regressões linear e logística" style="max-height:470px"></figure>
+    <ul class="small">
+      <li>Os 8 números de cada pixel, projetados nas <strong>2 primeiras componentes do PCA</strong> (Dia 1).</li>
+      <li class="fragment">Também na logística a fronteira é uma <strong>reta</strong>: a sigmoide só cresce, então
+        $$p = \sigma(z) = 0{,}5 \iff z = w_1 c_1 + w_2 c_2 + b = 0.$$</li>
+      <li class="fragment">As duas retas são parecidas, mas não iguais: a linear é <strong>puxada</strong> pelos pixels longe da fronteira (o quadrado pesa muito). IoU 0,73 e 0,75.</li>
+      <li class="fragment">Com as 8 bandas inteiras, a fronteira é um <strong>hiperplano</strong> em 8 dimensões.</li>
+    </ul>
+  </div>
+  <div class="cita">200 mil pixels de treino do FTW; regressões ajustadas e IoU medido nesses pixels, só com as 2 componentes.</div>
+</section>
+
+<section>
+  <h2>Testando as duas no FTW</h2>
+  <table class="tabela" style="margin:.3em auto 0;font-size:.8em">
+    <tr><th>IoU de campo (validação, 204 recortes)</th><th>regressão linear</th><th>regressão logística</th></tr>
+    <tr><td>só o NDVI do fim do verão</td><td>0,63</td><td>0,64</td></tr>
+    <tr><td>as 8 bandas</td><td><strong>0,79</strong></td><td><strong>0,79</strong></td></tr>
+    <tr class="fragment"><td>previsões fora de [0, 1], com 8 bandas</td><td>12%</td><td>0%</td></tr>
+  </table>
+  <ul class="small" style="margin-top:.7em">
+    <li class="fragment">Com as 8 bandas, <strong>pela primeira vez acima de "tudo é campo"</strong> (0,68). O salto vem de <strong>aprender com as máscaras</strong>.</li>
+    <li class="fragment">As fronteiras são quase iguais. A diferença: a logística dá uma <strong>probabilidade</strong>, e é ela que vamos usar daqui em diante.</li>
+    <li class="fragment">A linear tem fórmula: $\hat\theta = (X^\top X)^{-1} X^\top y$. A logística <strong>não tem</strong>.</li>
+  </ul>
+  <p class="ponte">Então como achar os pesos da logística? Primeiro: qual critério escolhe os pesos?</p>
+</section>
+
+<!-- ============================================================ ATO 2 -->
+<section class="divisor">
+  <div class="ato">Ato 2</div>
+  <h2>Como achar os pesos?</h2>
+</section>
+
+<section>
+  <h2>Por que não otimizar o IoU direto?</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/iou_escada.png" alt="IoU em função de w: uma escada de degraus planos" style="max-height:420px"></figure>
+    <div class="small">
+      <p>O modelo: a regressão logística, com $\mathbf{x}_i$ os números do pixel $i$:</p>
+      <p>$$\hat y_i = \begin{cases}1 & \mathbf{w}\cdot\mathbf{x}_i + b > 0\\ 0 & \text{senão}\end{cases}$$</p>
+      <p>O critério, somando sobre <strong>200 mil pixels sorteados de todo o treino</strong>:</p>
+      <p>$$\mathrm{IoU}(\mathbf{w}, b) = \frac{\sum_i \hat y_i\, y_i}{\sum_i \max(\hat y_i, y_i)}$$</p>
+      <ul>
+        <li class="fragment">No gráfico, com um número só (o NDVI: $\mathbf{w}$ tem um peso $w$) e $b$ fixo, só $w$ varia. O IoU muda só quando um pixel <strong>troca de lado</strong>: é uma <strong>escada</strong>.</li>
+        <li class="fragment">Entre dois degraus a inclinação é zero: não diz para onde ir.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>A probabilidade da resposta certa</h2>
+  <div class="cols meio">
+    <div>
+      <p>A regressão logística dá, para cada pixel,</p>
+      <div class="formula">$$p_i = \sigma(\mathbf{w}\cdot\mathbf{x}_i + b) = P(\text{campo}\mid \mathbf{x}_i)$$</div>
+      <p class="small mute" style="margin-top:-.3em">com $\mathbf{w}\cdot\mathbf{x}_i = \sum_{c} w_c\, x_{i,c}$, somando sobre os canais $c$ do pixel $i$.</p>
+      <p class="fragment">A probabilidade que ela dá à <strong>resposta certa</strong>:</p>
+      <div class="formula fragment">$$P(y_i \mid \mathbf{x}_i) = p_i^{\,y_i}\,(1-p_i)^{\,1-y_i} = \begin{cases} p_i & y_i = 1\\ 1-p_i & y_i = 0\end{cases}$$</div>
+      <p class="fragment small">É a <strong>distribuição de Bernoulli</strong>: uma moeda viciada, com uma moeda diferente para cada pixel.</p>
+    </div>
+    <table class="tabela small fragment" style="white-space:nowrap;font-size:.6em">
+      <tr><th>pixel</th><th>$y_i$</th><th>$p_i$</th><th>$P(y_i\mid \mathbf{x}_i)$</th></tr>
+      <tr><td>campo, bem previsto</td><td>1</td><td>0,9</td><td>0,9</td></tr>
+      <tr><td>campo, mal previsto</td><td>1</td><td>0,2</td><td>0,2</td></tr>
+      <tr><td>não campo, bem previsto</td><td>0</td><td>0,1</td><td>0,9</td></tr>
+      <tr><td>não campo, mal previsto</td><td>0</td><td>0,8</td><td>0,2</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>O critério: máxima verossimilhança</h2>
+  <div class="cols meio">
+    <div>
+      <p>A probabilidade de <strong>todas</strong> as máscaras de treino (pixels independentes):</p>
+      <div class="formula">$$\mathcal{L}(\mathbf{w}, b) = \prod_{i=1}^{N} p_i^{\,y_i}\,(1-p_i)^{\,1-y_i}$$</div>
+      <p class="fragment"><strong>Máxima verossimilhança:</strong> escolher os pesos que tornam as máscaras que vimos <strong>o mais prováveis possível</strong>.</p>
+      <div class="formula fragment">$$\hat{\mathbf{w}}, \hat b = \arg\max_{\mathbf{w},\,b}\ \mathcal{L}(\mathbf{w}, b)$$</div>
+    </div>
+    <div class="fragment">
+      <table class="tabela small" style="white-space:nowrap;font-size:.72em">
+        <tr><th>4 pixels, $y$ =</th><th>1</th><th>1</th><th>0</th><th>0</th><th>$\mathcal{L}$</th></tr>
+        <tr><td>pesos A: $p$ =</td><td>0,9</td><td>0,6</td><td>0,3</td><td>0,2</td><td><strong>0,30</strong></td></tr>
+        <tr><td>pesos B: $p$ =</td><td>0,5</td><td>0,5</td><td>0,5</td><td>0,5</td><td>0,06</td></tr>
+        <tr><td>pesos C: $p$ =</td><td>0,2</td><td>0,3</td><td>0,8</td><td>0,7</td><td>0,004</td></tr>
+      </table>
+      <p class="small" style="margin-top:.5em">A: $0{,}9 \cdot 0{,}6 \cdot 0{,}7 \cdot 0{,}8 = 0{,}30$. Os pesos A "acreditam" mais nas máscaras.</p>
+      <div class="fragment">
+        <p class="small" style="margin:.6em 0 0">Aplicando o $\log$ (o log de um produto é a soma dos logs, e $\log a^{b} = b\log a$):</p>
+        <div class="formula" style="font-size:.85em">$$\begin{aligned}\log\mathcal{L}(\mathbf{w}, b) &= \sum_{i=1}^{N} \log\Big(p_i^{\,y_i}\,(1-p_i)^{\,1-y_i}\Big)\\ &= \sum_{i=1}^{N} \Big[\, y_i \log p_i + (1-y_i)\log(1-p_i) \,\Big]\end{aligned}$$</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>O log da verossimilhança: a entropia cruzada</h2>
+  <p class="small" style="margin:0">128 milhões de números menores que 1, multiplicados, dão <strong>0</strong> no computador. O $\log$ troca produto por soma e não muda onde está o máximo; com o sinal de menos, maximizar vira minimizar:</p>
+  <div class="formula" style="margin:.1em 0 .2em">$$L(\mathbf{w},b) = -\frac{1}{N}\log \mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \Big[\, y_i \log p_i + (1-y_i)\log(1-p_i) \,\Big]$$</div>
+  <div class="cols">
+    <figure><img src="figuras/bce.png" alt="Loss de um pixel em função da probabilidade prevista" style="max-height:255px">
+      <figcaption>Acertou com confiança: paga <strong>pouco</strong>. Errou com confiança: paga <strong>muito</strong>.</figcaption></figure>
+    <figure class="fragment"><img src="figuras/perda_suave.png" alt="Loss em função de w: uma curva suave com um mínimo" style="max-height:255px">
+      <figcaption>A mesma situação da escada do IoU: a loss em função de $w$ é <strong>suave</strong>.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Minimizar o critério: descida do gradiente</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <p class="small" style="margin:0">Queremos $\min_{\mathbf{w},b} L(\mathbf{w}, b)$. Para a logística, o gradiente é simples (um peso por canal $c$):</p>
+      <div class="formula small">$$\frac{\partial L}{\partial w_c} = \frac1N\sum_i (p_i - y_i)\,x_{i,c}, \quad \frac{\partial L}{\partial b} = \frac1N\sum_i (p_i - y_i)$$</div>
+      <div class="formula fragment">$$\theta \leftarrow \theta - \eta\, \nabla_\theta L$$</div>
+      <ul class="small">
+        <li class="fragment">O gradiente aponta para onde $L$ <strong>mais sobe</strong>; andamos ao contrário.</li>
+        <li class="fragment">Começamos num palpite qualquer; cada passo desce um pouco a loss.</li>
+        <li class="fragment">Na amostra: loss <strong>1,33</strong> no início, <strong>0,61</strong> no mínimo.</li>
+      </ul>
+    </div>
+    <figure><img src="figuras/superficie_caminho.png" alt="Curvas de nível da loss em w e b, com o caminho da descida do gradiente" style="max-height:470px"></figure>
+  </div>
+  <div class="cita">Na figura, uma entrada só para dar para desenhar: o NDVI padronizado, (NDVI − 0,37) / 0,23, com pesos $(w, b)$. Loss em 200 mil pixels de treino.</div>
+</section>
+
+<section>
+  <h2>O tamanho do passo: o learning rate $\eta$</h2>
+  <figure><img src="figuras/superficie_lr.png" alt="Três caminhos de descida com learning rates pequeno, bom e grande" style="max-height:450px"></figure>
+  <div class="cols" style="margin-top:.4em;font-size:.8em">
+    <p><strong class="azul">Pequeno:</strong> anda devagar e não chega em 25 passos.</p>
+    <p><strong class="magenta">Bom:</strong> chega ao mínimo.</p>
+  </div>
+  <p style="font-size:.8em;margin-top:-.4em"><strong class="laranja">Grande:</strong> passa do mínimo, salta para o outro lado e volta: oscila.</p>
+</section>
+
+<section>
+  <h2>Na prática: lotes</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <ul class="small">
+        <li>O treino do FTW tem 1&#8239;958 × 65&#8239;536 ≈ <strong>128 milhões</strong> de pixels.</li>
+        <li class="fragment">Cada passo usa só um <strong>lote</strong> (batch) ao acaso: <em>descida do gradiente estocástica</em>.</li>
+        <li class="fragment">O caminho fica ruidoso, mas cada passo é muito mais barato.</li>
+        <li class="fragment"><strong>Época:</strong> uma passada por todo o treino. Com 1&#8239;958 recortes e lotes de 16, são 122 passos.</li>
+      </ul>
+<pre class="fragment" style="font-size:.5em;margin-top:.4em"><code class="language-python" data-trim>
+for epoca in range(n_epocas):             # 1 época = 1 passada
+    embaralhar(treino)                    # 1 958 recortes
+    for lote in dividir(treino, 16):      # 122 lotes de 16
+        p = modelo(lote.x, w, b)          # p = σ(w·x + b)
+        L = entropia_cruzada(p, lote.y)   # loss só do lote
+        gw, gb = gradiente(L, w, b)
+        w = w - eta * gw                  # um passo
+        b = b - eta * gb
+</code></pre>
+    </div>
+    <figure><img src="figuras/superficie_sgd.png" alt="Caminho com todos os pixels e caminho ruidoso com lotes de 256 pixels" style="max-height:440px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>A logística de 8 bandas no recorte</h2>
+  <div class="cols meio">
+    <div>
+      <p class="grande-num">0,79</p>
+      <p class="small mute">IoU de campo na validação (Dice 0,88)</p>
+      <ul class="small">
+        <li>9 parâmetros, aprendidos em segundos com a descida do gradiente.</li>
+        <li class="fragment">Acima da linha trivial (0,68). De 0,39 (k-means, Dia 1) para 0,79: o salto vem de <strong>aprender com as máscaras</strong>.</li>
+        <li class="fragment">Erros: os caminhos (laranja) e algumas manchas.</li>
+      </ul>
+    </div>
+    <figure><img src="figuras/mascara_neuronio8.png" alt="Acertos e erros do neurônio de 8 bandas no recorte" style="max-height:400px">
+      <figcaption>No recorte da aula: IoU 0,84. <span class="leg"><i style="background:var(--verde)"></i>acerto</span><span class="leg"><i style="background:var(--laranja)"></i>falso positivo</span><span class="leg"><i style="background:var(--magenta)"></i>falso negativo</span></figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Os 9 números aprendidos</h2>
+  <figure><img src="figuras/pesos_neuronio8.png" alt="Pesos do neurônio de 8 bandas" style="max-height:330px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>Não são fáceis de ler: as bandas são muito correlacionadas, e vários pesos diferentes dão quase a mesma regra.</li>
+    <li class="fragment">O neurônio não tem de usar o NDVI: escolhe a combinação que mais baixa a loss.</li>
+  </ul>
+  <p class="ponte">Um neurônio separa com um hiperplano. E se uma reta não separa?</p>
+</section>
+
+<!-- ============================================================ ATO 3 -->
+<section class="divisor">
+  <div class="ato">Ato 3</div>
+  <h2>E se uma reta não separa?</h2>
+</section>
+
+<section>
+  <h2>Uma reta não basta</h2>
+  <figure><img src="figuras/pca_reta_mlp.png" alt="Pixels do recorte no plano do PCA: a melhor reta e a fronteira de uma rede com camadas" style="max-height:440px"></figure>
+  <p class="small" style="margin-top:.3em">Pixels do recorte no plano do PCA (Dia 1), com as cores da máscara. Ajustado e medido nos pixels deste recorte.</p>
+</section>
+
+<section>
+  <h2>Várias retas, combinadas: o MLP</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <div class="formula small">$$\begin{aligned} h_1 &= \mathrm{ReLU}(W_1 x + b_1)\\ h_2 &= \mathrm{ReLU}(W_2 h_1 + b_2)\\ p &= \sigma(w_3 \cdot h_2 + b_3)\end{aligned}$$</div>
+      <ul class="small">
+        <li>Cada neurônio da 1.ª camada é uma reta.</li>
+        <li class="fragment">A camada seguinte combina as respostas.</li>
+        <li class="fragment">2 camadas de 64: <strong>4&#8239;801 parâmetros</strong>.</li>
+      </ul>
+    </div>
+    <svg class="svgfig" viewBox="0 0 640 380" width="640" height="380" aria-label="Rede com 8 entradas, duas camadas ocultas de 64 neurônios e uma saída">
+      <g stroke="#c9d9ea" stroke-width="1">
+        <!-- ligações entrada → oculta 1 -->
+        <g id="lig1"></g>
+      </g>
+      <g font-family="Inter Variable, sans-serif" font-size="18" fill="#1d1d1f" text-anchor="middle">
+        <text x="70" y="30">8 bandas</text><text x="260" y="30">64</text><text x="450" y="30">64</text><text x="590" y="30">p</text>
+        <text x="260" y="372" fill="#5f6368" font-size="15">camada oculta 1</text><text x="450" y="372" fill="#5f6368" font-size="15">camada oculta 2</text>
+      </g>
+      <g id="nos"></g>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>Por que a ReLU?</h2>
+  <div class="cols meio">
+    <div>
+      <p>Sem nada entre as camadas:</p>
+      <div class="formula">$$W_2 (W_1 x) = (W_2 W_1)\, x$$</div>
+      <p class="small">Duas camadas lineares são <strong>uma só</strong>. Outra reta.</p>
+      <p class="fragment small">Entre elas, uma função não linear simples:</p>
+      <div class="formula fragment">$$\mathrm{ReLU}(z) = \max(0, z)$$</div>
+    </div>
+    <svg class="svgfig fragment" viewBox="0 0 420 300" width="420" height="300" aria-label="Gráfico da ReLU">
+      <line x1="30" y1="230" x2="400" y2="230" stroke="#888" stroke-width="1.5"/>
+      <line x1="215" y1="20" x2="215" y2="280" stroke="#888" stroke-width="1.5"/>
+      <polyline points="40,230 215,230 385,60" fill="none" stroke="#3289CD" stroke-width="5"/>
+      <text x="395" y="255" font-size="20" fill="#1d1d1f">z</text>
+      <text x="225" y="35" font-size="20" fill="#1d1d1f">ReLU(z)</text>
+      <text x="60" y="215" font-size="17" fill="#5f6368">desliga</text>
+      <text x="300" y="185" font-size="17" fill="#5f6368">deixa passar</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>Retropropagação: a regra da cadeia</h2>
+  <p class="small" style="margin-bottom:.2em">Uma rede mínima: uma entrada $x = 2$, um neurônio oculto, uma saída; o pixel é campo ($y = 1$). A regra da cadeia:</p>
+  <div class="formula small" style="margin:0 0 .3em">$$\frac{\partial L}{\partial w_1} = \underbrace{\frac{\partial L}{\partial z_2}}_{p - y}\cdot \underbrace{\frac{\partial z_2}{\partial h}}_{w_2}\cdot \underbrace{\frac{\partial h}{\partial z_1}}_{1 \text{ se } z_1 > 0}\cdot \underbrace{\frac{\partial z_1}{\partial w_1}}_{x} = (-0{,}92)(-1)(1)(2) = 1{,}85$$</div>
+  <div class="cadeia">
+    <div class="no cinza"><b>entrada</b>$x = 2$</div><span class="seta">→</span>
+    <div class="no"><b>$z_1 = w_1 x + b_1$</b>$w_1 = 2,\ b_1 = -1$<br><span class="fw">$z_1 = 3$</span></div><span class="seta">→</span>
+    <div class="no"><b>$h = \mathrm{ReLU}(z_1)$</b><span class="fw">$h = 3$</span></div><span class="seta">→</span>
+    <div class="no"><b>$z_2 = w_2 h + b_2$</b>$w_2 = -1,\ b_2 = 0{,}5$<br><span class="fw">$z_2 = -2{,}5$</span></div><span class="seta">→</span>
+    <div class="no verde"><b>$p = \sigma(z_2)$</b><span class="fw">$p = 0{,}076$</span></div><span class="seta">→</span>
+    <div class="no amarelo"><b>$L = -\log p$</b><span class="fw">$L = 2{,}58$</span></div>
+  </div>
+  <div class="fragment" style="margin-top:.8em">
+    <p class="small bw-linha" style="text-align:center">← o erro volta, camada a camada (cada passo multiplica por uma derivada local)</p>
+    <div class="cadeia">
+      <div class="no"><b>$\partial L/\partial w_1$</b><span class="bw">$0{,}92 \cdot x = 1{,}85$</span></div><span class="seta" style="color:var(--magenta)">←</span>
+      <div class="no"><b>$\partial L/\partial z_1$</b><span class="bw">$0{,}92 \cdot 1 = 0{,}92$</span><br><small>(ReLU ligada)</small></div><span class="seta" style="color:var(--magenta)">←</span>
+      <div class="no"><b>$\partial L/\partial h$</b><span class="bw">$-0{,}92 \cdot w_2 = 0{,}92$</span></div><span class="seta" style="color:var(--magenta)">←</span>
+      <div class="no"><b>$\partial L/\partial z_2$</b><span class="bw">$p - y = -0{,}92$</span><br><small>$\partial L/\partial w_2 = -0{,}92 \cdot h = -2{,}77$</small></div>
+    </div>
+  </div>
+  <p class="small fragment" style="margin-top:.6em">Descer o gradiente: $w_2$ <strong>sobe</strong>, $w_1$ <strong>desce</strong>. Ambos fazem $p$ subir.</p>
+</section>
+
+<section>
+  <h2>O PyTorch faz isso sozinho</h2>
+  <div class="cols c2-1 meio">
+<pre><code class="language-python" data-trim>
+import torch
+x, y = torch.tensor(2.), torch.tensor(1.)
+w1 = torch.tensor(2., requires_grad=True)
+b1 = torch.tensor(-1., requires_grad=True)
+w2 = torch.tensor(-1., requires_grad=True)
+b2 = torch.tensor(0.5, requires_grad=True)
+
+p = torch.sigmoid(w2 * torch.relu(w1 * x + b1) + b2)
+L = -(y * torch.log(p) + (1 - y) * torch.log(1 - p))
+L.backward()                 # retropropagação
+
+print(w1.grad, w2.grad)      # 1.8483  -2.7724
+</code></pre>
+    <ul class="small">
+      <li>Escrevemos só a conta <strong>para a frente</strong>.</li>
+      <li class="fragment">O PyTorch guarda o grafo e <code>backward()</code> aplica a regra da cadeia (autograd).</li>
+      <li class="fragment">Os mesmos números que fizemos à mão.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>O MLP no FTW</h2>
+  <div class="cols meio">
+    <div>
+      <p class="grande-num">0,83</p>
+      <p class="small mute">IoU de campo na validação (Dice 0,91)</p>
+      <ul class="small">
+        <li>Neurônio de 8 bandas: 0,79. MLP: 0,83.</li>
+        <li class="fragment">No recorte da aula: 0,84 → <strong>0,89</strong>.</li>
+        <li class="fragment">Mas ainda decide <strong>cada pixel sozinho</strong>.</li>
+      </ul>
+    </div>
+    <figure><img src="figuras/mascara_mlp.png" alt="Acertos e erros do MLP no recorte" style="max-height:400px">
+      <figcaption>MLP no recorte da aula: IoU 0,89. <span class="leg"><i style="background:var(--verde)"></i>acerto</span><span class="leg"><i style="background:var(--laranja)"></i>falso positivo</span><span class="leg"><i style="background:var(--magenta)"></i>falso negativo</span></figcaption></figure>
+  </div>
+  <p class="ponte">Um pixel de solo nu num campo e um num caminho podem ter os mesmos 8 números.</p>
+</section>
+
+<!-- ============================================================ ATO 4 -->
+<section class="divisor">
+  <div class="ato">Ato 4</div>
+  <h2>Um pixel sozinho basta?</h2>
+</section>
+
+<section>
+  <h2>Dois pixels, os mesmos números</h2>
+  <figure><img src="figuras/dois_pixeis.png" alt="Um pixel de campo e um de não campo com as 8 bandas quase iguais" style="max-height:390px"></figure>
+  <ul class="small" style="margin-top:.3em">
+    <li>O MLP vê os mesmos números e dá quase a mesma resposta: <strong>p = 0,77</strong> (A) e <strong>p = 0,72</strong> (B). Erra o B.</li>
+    <li class="fragment">O que os distingue está <strong>em volta</strong>: forma, bordas, textura.</li>
+    <li class="fragment"><strong>Ideia:</strong> a mesma regressão logística, mas com os números dos <strong>vizinhos</strong> também como entrada.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Olhar os vizinhos: uma regressão na janela</h2>
+  <div style="text-align:center">
+      <svg class="svgfig" viewBox="0 0 1000 340" width="1100" height="374" aria-label="Uma janela 3×3 da imagem entra numa regressão logística; a saída vai para o pixel do centro; os mesmos pesos em outra posição: uma convolução">
+      <defs><marker id="pontaV" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3289CD"/></marker><marker id="pontaL" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#E07020"/></marker></defs>
+      <rect x="20" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="20" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="20" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="20" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="20" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="20" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="54" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="88" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="122" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="156" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="190" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+      <rect x="52" y="92" width="103" height="103" rx="4" fill="#C6DEF1" fill-opacity=".75" stroke="#3289CD" stroke-width="3"/>
+      <text x="122" y="292" text-anchor="middle" font-size="19" fill="#5f6368">imagem (uma banda)</text>
+      <g stroke="#9bb8d3" stroke-width="1.5" stroke-dasharray="4 4" fill="none"><line x1="156" y1="94" x2="300" y2="22"/><line x1="156" y1="196" x2="300" y2="288"/></g>
+      <line x1="326" y1="35.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="22" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="40.0" text-anchor="middle" font-size="13">x₁</text>
+      <line x1="326" y1="65.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="52" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="70.0" text-anchor="middle" font-size="13">x₂</text>
+      <line x1="326" y1="95.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="82" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="100.0" text-anchor="middle" font-size="13">x₃</text>
+      <line x1="326" y1="125.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="112" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="130.0" text-anchor="middle" font-size="13">x₄</text>
+      <line x1="326" y1="155.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="142" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="160.0" text-anchor="middle" font-size="13">x₅</text>
+      <line x1="326" y1="185.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="172" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="190.0" text-anchor="middle" font-size="13">x₆</text>
+      <line x1="326" y1="215.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="202" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="220.0" text-anchor="middle" font-size="13">x₇</text>
+      <line x1="326" y1="245.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="232" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="250.0" text-anchor="middle" font-size="13">x₈</text>
+      <line x1="326" y1="275.0" x2="456" y2="170" stroke="#9bb8d3" stroke-width="1.6"/>
+      <rect x="300" y="262" width="26" height="26" rx="3" fill="#C6DEF1" stroke="#3289CD" stroke-width="1.5"/>
+      <text x="313.0" y="280.0" text-anchor="middle" font-size="13">x₉</text>
+      <text x="384.5" y="89.75" text-anchor="middle" font-size="16" fill="#CF3086">w₁</text>
+      <text x="384.5" y="221.75" text-anchor="middle" font-size="16" fill="#CF3086">w₉</text>
+      <circle cx="490" cy="170" r="34" fill="#FAEDCB" stroke="#E4AC16" stroke-width="2.5"/><text x="490" y="179" text-anchor="middle" font-size="27">Σ</text>
+      <text x="490" y="230" text-anchor="middle" font-size="17" fill="#5f6368">+ b</text>
+      <line x1="524" y1="170" x2="568" y2="170" stroke="#3289CD" stroke-width="2.5" marker-end="url(#pontaV)"/><text x="546" y="160" text-anchor="middle" font-size="16">z</text>
+      <rect x="572" y="142" width="54" height="56" rx="8" fill="#C9E4DE" stroke="#56A998" stroke-width="2.5"/><text x="599" y="178" text-anchor="middle" font-size="22">σ</text>
+      <line x1="626" y1="170" x2="666" y2="170" stroke="#3289CD" stroke-width="2.5"/><text x="676" y="177" text-anchor="middle" font-size="20">p</text>
+      <rect x="760" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="60" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="760" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="94" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="760" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="128" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="760" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="162" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="760" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="196" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="760" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="794" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="828" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="862" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="896" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+<rect x="930" y="230" width="31" height="31" rx="3" fill="#f1f3f5"/>
+      <rect x="826" y="126" width="35" height="35" rx="4" fill="#F5C6DF" stroke="#CF3086" stroke-width="3"/>
+      <path d="M688,170 C720,170 788,145.0 822,145.0" fill="none" stroke="#3289CD" stroke-width="2.5" marker-end="url(#pontaV)"/>
+      <text x="862" y="292" text-anchor="middle" font-size="19" fill="#5f6368">saída: p de cada pixel</text>
+      <g class="fragment">
+      <rect x="86" y="126" width="103" height="103" rx="4" fill="#F8D3B5" fill-opacity=".6" stroke="#E07020" stroke-width="3" stroke-dasharray="7 4"/>
+      <rect x="860" y="160" width="35" height="35" rx="4" fill="#F8D3B5" stroke="#E07020" stroke-width="3"/>
+      <text x="492.0" y="330" text-anchor="middle" font-size="18" fill="#E07020">outra posição (laranja): os mesmos pesos w₁ … w₉ e b, outro pixel de saída</text>
+      </g>
+      </svg>
+
+  </div>
+  <ul class="small" style="margin-top:.2em">
+    <li>A entrada da regressão logística passa a ser a <strong>janela 3×3</strong> em volta do pixel: <strong>9 pixels</strong> (com as 8 bandas, 72 números). A saída é o $p$ do pixel do centro.</li>
+    <li class="fragment" data-fragment-index="0">Os <strong>mesmos pesos</strong> em todas as posições: a janela desliza pela imagem. Isso é uma <strong>convolução</strong>, e os 9 pesos formam o <strong>filtro</strong>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>A convolução, com números</h2>
+  <div class="conta">
+    <figure><div class="grade g5">
+      <span class="j">2</span><span class="j">2</span><span class="j">2</span><span>8</span><span>8</span>
+      <span class="j">2</span><span class="j">2</span><span class="j">2</span><span>8</span><span>8</span>
+      <span class="j">2</span><span class="j">2</span><span class="j">8</span><span>8</span><span>8</span>
+      <span>2</span><span>2</span><span>8</span><span>8</span><span>8</span>
+      <span>2</span><span>2</span><span>8</span><span>8</span><span>8</span>
+    </div><figcaption>imagem 5×5</figcaption></figure>
+    <span class="op">∗</span>
+    <figure><div class="grade g3">
+      <span class="f">−1</span><span class="f">0</span><span class="f">1</span>
+      <span class="f">−2</span><span class="f">0</span><span class="f">2</span>
+      <span class="f">−1</span><span class="f">0</span><span class="f">1</span>
+    </div><figcaption>filtro 3×3</figcaption></figure>
+    <span class="op">=</span>
+    <figure><div class="grade g3">
+      <span class="r">6</span><span>24</span><span>18</span>
+      <span>18</span><span>24</span><span>6</span>
+      <span>24</span><span>24</span><span>0</span>
+    </div><figcaption>saída 3×3</figcaption></figure>
+  </div>
+  <p class="small fragment" style="text-align:center;margin-top:.8em">$(-1)\cdot2 + 0\cdot2 + 1\cdot2 + (-2)\cdot2 + 0\cdot2 + 2\cdot2 + (-1)\cdot2 + 0\cdot2 + 1\cdot8 = \mathbf{6}$</p>
+  <ul class="small fragment">
+    <li>O filtro desliza pela imagem; cada saída é uma <strong>soma ponderada da janela</strong>.</li>
+    <li>Este filtro responde onde a imagem muda da esquerda para a direita: <strong>bordas</strong>.</li>
+    <li>É a soma ponderada da regressão, só que sobre uma janela. Em vez de escolher o filtro à mão, <strong>aprendemos os pesos</strong>.</li>
+  </ul>
+</section>
+
+<section data-visibility="hidden">
+  <h2>Filtros escolhidos à mão, no recorte</h2>
+  <figure><img src="figuras/filtros_mao.png" alt="NDVI, média, Sobel horizontal e magnitude das bordas em uma parte do recorte" style="max-height:300px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>Média: suaviza. Sobel: realça as <strong>bordas dos campos</strong> e os caminhos.</li>
+    <li class="fragment">Escolher o filtro à mão é como escolher o NDVI no Dia 1: <strong>escolher o número</strong>.</li>
+  </ul>
+  <div class="caixa verde fragment" style="margin-top:.4em"><b>A ideia da CNN</b><p>Os pesos do filtro são parâmetros: <strong>a rede aprende os filtros</strong> com a mesma descida do gradiente.</p></div>
+</section>
+
+<section>
+  <h2>A regressão logística na vizinhança</h2>
+  <div class="cols c2-1 meio">
+    <div>
+      <div class="formula small">$$z_{ij} = \sum_{c=1}^{8} \sum_{u,v=-1}^{1} w_{c,u,v}\; x_{c,\,i+u,\,j+v} + b, \qquad p_{ij} = \sigma(z_{ij})$$</div>
+      <ul class="small">
+        <li>A mesma regressão logística, com os 8 números de cada pixel de uma <strong>janela 3×3</strong>: 72 pesos + 1 viés.</li>
+        <li class="fragment">Os <strong>mesmos</strong> pesos em todas as posições: é uma <strong>convolução</strong> (pesos compartilhados).</li>
+        <li class="fragment">A regressão pixel a pixel do Ato 2 era uma convolução <strong>1×1</strong>.</li>
+      </ul>
+    </div>
+    <div class="caixa verde fragment"><b>Mesmo critério, mesmo treino</b><p>A loss continua sendo a entropia cruzada, somada sobre todos os pixels; a descida do gradiente acha os 73 pesos.</p></div>
+  </div>
+  <p class="ponte">Por que uma janela pequena, e não uma regressão com a imagem toda?</p>
+</section>
+
+<section>
+  <h2>Por que não uma regressão com a imagem toda?</h2>
+  <div class="cols c1-2 meio" style="grid-template-columns:1.35fr 1fr">
+    <div>
+      <table class="tabela small" style="width:100%;font-size:.6em">
+        <tr><th>para cada pixel de saída, olhar…</th><th>pesos</th></tr>
+        <tr><td>todos os pixels (256 × 256 × 8)</td><td>524&#8239;289</td></tr>
+        <tr><td>… com pesos próprios para cada uma das 65&#8239;536 saídas</td><td>≈ 34 bilhões</td></tr>
+        <tr><td>uma janela 3 × 3 × 8, os mesmos pesos em toda parte</td><td><strong>73</strong></td></tr>
+      </table>
+      <ul class="small">
+        <li class="fragment"><strong>Muito caro:</strong> bilhões de pesos, e só 1&#8239;958 recortes para aprendê-los.</li>
+        <li class="fragment" data-fragment-index="2"><strong>Invariância por translação:</strong> um campo é campo em qualquer lugar da imagem. Deslocou a imagem, a resposta se desloca junto.</li>
+        <li class="fragment">A convolução aprende <strong>uma vez</strong> o que é uma borda e usa em toda parte.</li>
+      </ul>
+    </div>
+    <figure class="fragment" data-fragment-index="2"><img src="figuras/translacao.png" alt="Duas janelas do recorte, deslocadas de 56 pixels, e a saída da CNN em cada uma: a mesma saída, deslocada" style="max-height:500px">
+      <figcaption>CNN de 8 camadas no recorte da aula: janela deslocada 56 px, saída idêntica, só deslocada.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Uma camada só: janelas maiores</h2>
+  <figure><img src="figuras/vizinhanca_1camada.png" alt="IoU de campo na validação da regressão logística com janelas de 1×1 a 25×25" style="max-height:370px"></figure>
+  <ul class="small" style="margin-top:.3em">
+    <li>De 1×1 para 3×3: <strong>0,77 → 0,79</strong>. Olhar os vizinhos imediatos ajuda um pouco.</li>
+    <li class="fragment">Daí em diante, <strong>parado</strong>: 0,79 até 17×17, 0,78 com 25×25. Ver <strong>mais longe</strong> não ajudou: com uma camada, a fronteira continua sendo um <strong>hiperplano</strong>, agora com milhares de entradas.</li>
+    <li class="fragment">Como no Ato 3: é preciso <strong>camadas</strong> e <strong>ReLU</strong>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Vários filtros, várias camadas</h2>
+  <figure><img src="figuras/arq_cnn8.png" alt="Diagrama da CNN de 8 camadas: 8 canais de 256×256, oito camadas de 32 canais de 256×256 e a saída de 1 canal" style="max-height:290px"></figure>
+  <ul class="small" style="margin-top:.4em">
+    <li>Cada filtro vê <strong>todos</strong> os canais da camada anterior e produz um mapa. 32 filtros dão 32 mapas: a entrada da camada seguinte. Depois de cada convolução, a ReLU.</li>
+    <li class="fragment"><strong>Padding:</strong> uma moldura de zeros em volta, para a saída continuar com 256 × 256. Cada pixel precisa de uma resposta.</li>
+    <li class="fragment">No fim, uma convolução 1×1 (a regressão logística em cada pixel) dá a probabilidade de campo.</li>
+  </ul>
+  <p class="ponte">Um filtro 3×3 só vê um pixel em volta. Um campo tem dezenas de pixels.</p>
+</section>
+
+<!-- ============================================================ ATO 5 -->
+<section class="divisor">
+  <div class="ato">Ato 5</div>
+  <h2>Como ver mais longe?</h2>
+</section>
+
+<section>
+  <h2>Campo receptivo: empilhar camadas</h2>
+  <figure><img src="figuras/campo_receptivo.png" alt="Esquema: cada camada 3 vê um pixel a mais de cada lado" style="max-height:210px"></figure>
+  <div class="cols c1-2 meio" style="margin-top:.4em">
+    <div>
+      <p class="small"><strong>Campo receptivo:</strong> quantos pixels da entrada influenciam uma saída.</p>
+      <div class="formula">$$L \text{ camadas } 3\times3 \;\Rightarrow\; 2L + 1 \text{ pixels}$$</div>
+    </div>
+    <figure class="fragment"><img src="figuras/campo_receptivo_recorte.png" alt="Campos receptivos de 3 a 32 pixels desenhados sobre o recorte" style="max-height:330px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Ver mais longe ajuda, até um ponto</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/iou_profundidade.png" alt="IoU de campo na validação em função do campo receptivo" style="max-height:400px"></figure>
+    <div>
+      <ul class="small">
+        <li>Pixel sozinho (MLP): 0,83.</li>
+        <li>5 px: 0,84. 9 px: 0,85.</li>
+        <li><strong>17 px: 0,87.</strong> 25 px: 0,87.</li>
+        <li>Cinza: uma camada só, mesma janela (0,78–0,79).</li>
+        <li class="fragment">Cada camada a mais custa tempo: 12 camadas levam 4,6 min, contra 1,4 min com 4.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small mute">IoU de campo na validação (204 recortes). Tempo de treino: 30 épocas numa RTX 5090.</p>
+</section>
+
+<section>
+  <h2>As máscaras no recorte</h2>
+  <figure><img src="figuras/mascaras_profundidade.png" alt="Acertos e erros no recorte do MLP e das CNNs de 2, 4, 8 e 12 camadas" style="max-height:360px">
+    <figcaption><span class="leg"><i style="background:var(--verde)"></i>acerto</span><span class="leg"><i style="background:var(--laranja)"></i>falso positivo</span><span class="leg"><i style="background:var(--magenta)"></i>falso negativo</span></figcaption></figure>
+  <p class="small" style="margin-top:.4em">Com mais contexto, os caminhos e as manchas soltas desaparecem: 0,89 → 0,93 no recorte.</p>
+</section>
+
+<section>
+  <h2>Pooling: reduzir para ver mais longe</h2>
+  <div class="cols meio">
+    <div>
+      <div class="conta" style="justify-content:flex-start">
+        <div class="grade g4">
+          <span class="j">1</span><span class="j">3</span><span>0</span><span>2</span>
+          <span class="j">4</span><span class="j">2</span><span>1</span><span>1</span>
+          <span>0</span><span>1</span><span class="f">5</span><span class="f">2</span>
+          <span>2</span><span>0</span><span class="f">3</span><span class="f">4</span>
+        </div>
+        <span class="op">→</span>
+        <div class="grade g2"><span class="j">4</span><span>2</span><span>2</span><span class="f">5</span></div>
+      </div>
+      <p class="small" style="margin-top:.6em">Max pooling 2×2: fica o máximo de cada bloco. A imagem fica com metade do lado.</p>
+    </div>
+    <ul class="small">
+      <li class="fragment">Depois de reduzir, cada filtro 3×3 cobre o dobro: duas reduções, o campo receptivo cresce <strong>4× mais rápido</strong>.</li>
+      <li class="fragment">E as contas ficam <strong>16× menores</strong> (4 × 4 menos pixels).</li>
+      <li class="fragment">Mas a saída fica 4× menor: no fim, <strong>ampliar</strong> de volta (interpolação bilinear).</li>
+    </ul>
+  </div>
+  <figure class="fragment" style="margin-top:.3em"><img src="figuras/arq_pool.png" alt="Diagrama da CNN com pooling: 256×256 com 32 canais, 128×128 com 64, 64×64 com 128, saída 64×64 ampliada para 256×256" style="max-height:300px"></figure>
+</section>
+
+<section>
+  <h2>Pooling: mesmo IoU, bordas mais borradas</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <p class="grande-num">0,87</p>
+      <p class="small mute">IoU de campo na validação (Dice 0,93)</p>
+    </div>
+    <ul class="small">
+      <li>O mesmo que 8 camadas sem pooling, em 1,2 min de treino em vez de 3,0.</li>
+      <li class="fragment">Mas a rede com pooling decide numa grade <strong>4× mais grossa</strong>: uma resposta para cada bloco de 4 × 4 pixels, depois ampliada.</li>
+      <li class="fragment">Um caminho de 2 pixels de largura <strong>não cabe</strong> num bloco: some.</li>
+    </ul>
+  </div>
+  <figure class="fragment" style="margin-top:.2em"><img src="figuras/pool_bordas.png" alt="Detalhe do recorte: imagem, referência, probabilidade sem pooling, com pooling antes de ampliar e ampliada" style="max-height:300px"></figure>
+</section>
+
+<section>
+  <h2>Um modelo grande</h2>
+  <div class="cols meio">
+    <div>
+      <ul>
+        <li>CNN com pooling: <strong>289&#8239;473 parâmetros</strong>.</li>
+        <li class="fragment">IoU de campo nos recortes de <strong>treino</strong>: 0,89.</li>
+        <li class="fragment">Na <strong>validação</strong>: 0,87.</li>
+      </ul>
+      <div class="caixa laranja fragment"><b>Pergunta</b><p>Com tantos parâmetros, a rede aprendeu o que é um campo, ou decorou os recortes de treino?</p></div>
+    </div>
+    <figure><img src="figuras/mascara_pool.png" alt="Acertos e erros da CNN com pooling no recorte" style="max-height:420px">
+      <figcaption>CNN com pooling no recorte da aula: IoU 0,92.</figcaption></figure>
+  </div>
+  <p class="ponte">Aprendeu ou decorou?</p>
+</section>
+
+<!-- ============================================================ ATO 6 -->
+<section class="divisor">
+  <div class="ato">Ato 6</div>
+  <h2>Aprendeu ou decorou?</h2>
+</section>
+
+<section>
+  <h2>Experiência: só 16 recortes</h2>
+  <figure><img src="figuras/recortes_16.png" alt="Os 16 recortes de treino usados na experiência" style="max-height:360px"></figure>
+  <p class="small" style="margin-top:.5em">A mesma CNN com pooling (289 mil parâmetros), treinada só com estes 16 recortes, durante 150 épocas.</p>
+  <p class="small mute">Lembrando: uma <strong>época</strong> é uma passada pelo treino. Aqui, para ter passos suficientes, cada época são 8 lotes de 16 (cada recorte visto cerca de 8 vezes).</p>
+</section>
+
+<section>
+  <h2>A loss de treino cai; a de validação sobe</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/curvas_16.png" alt="Loss de treino e de validação ao longo das épocas, com 16 recortes" style="max-height:420px"></figure>
+    <ul class="small">
+      <li>Treino: cai sem parar, até <strong>0,04</strong>.</li>
+      <li>Validação: desce até a época 9 (<strong>0,35</strong>) e depois sobe (<strong>0,60</strong>).</li>
+      <li class="fragment">IoU de campo: <strong>0,98</strong> nos 16 recortes, <strong>0,81</strong> na validação.</li>
+      <li class="fragment">Decorou os 16 recortes: <strong>overfitting</strong>.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Treino × validação: o que a rede decorou</h2>
+  <figure><img src="figuras/sobre16_treino_val.png" alt="A CNN treinada com 16 recortes: quase perfeita num recorte de treino, com muitos erros num recorte de validação" style="max-height:400px"></figure>
+  <p class="small" style="margin-top:.2em">A rede da última época. IoU de campo: <strong>0,98</strong> nos 16 recortes de treino, <strong>0,81</strong> nos 204 de validação. Em cada lado, o recorte mediano.</p>
+</section>
+
+<section>
+  <h2>Por que a validação existe</h2>
+  <div class="cols">
+    <div class="caixa">
+      <b>Só a validação mostra o overfitting</b>
+      <ul>
+        <li>No treino, decorar parece perfeito.</li>
+        <li>Medimos sempre em recortes que a rede <strong>nunca viu</strong>.</li>
+      </ul>
+    </div>
+    <div class="caixa laranja fragment">
+      <b>Por isso os blocos geográficos (Dia 1)</b>
+      <ul>
+        <li>Um vizinho de um recorte de treino é quase uma cópia.</li>
+        <li>Acertá-lo seria decorar, não aprender.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Como corrigir: regularização</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/curvas_regularizacao.png" alt="IoU de validação ao longo das épocas com 16 recortes, 16 com aumento e weight decay, e 128 recortes" style="max-height:470px"></figure>
+    <ul class="small">
+      <li><strong>Mais dados:</strong> 16 → 0,81; 128 → 0,85; 1&#8239;958 → 0,87.</li>
+      <li class="fragment"><strong>Aumento de dados + weight decay</strong>, com 16: 0,80. Repetindo cada treino 4 vezes: 0,81 com e sem. <strong>Não ajudou aqui.</strong></li>
+      <li class="fragment"><strong>Early stopping</strong> (guardar a época com menor loss de validação): 0,80–0,81. Também não.</li>
+      <li class="fragment">Com 16 recortes não há milagre: de um treino para outro o IoU varia ±0,01, o tamanho desses efeitos.</li>
+    </ul>
+  </div>
+  <p class="small mute">IoU de campo na validação (204 recortes), na última época salvo indicação.</p>
+</section>
+
+<section>
+  <h2>Aumento de dados</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/aumento.png" alt="O recorte girado e espelhado de 8 maneiras" style="max-height:470px"></figure>
+    <ul class="small">
+      <li>Um campo girado ou espelhado <strong>ainda é campo</strong>.</li>
+      <li class="fragment">A cada lote, cada recorte entra numa destas 8 versões ao acaso (a máscara junto).</li>
+      <li class="fragment">De graça, mais exemplos diferentes.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>O que mais ajuda: mais dados</h2>
+  <div class="placar duplo" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>CNN com pooling, validação</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">16 recortes</span><span class="pista"><span class="barra" style="--v:0.815"></span></span><span class="v">0,81</span><span class="pista d"><span class="barra" style="--v:0.898"></span></span><span class="v">0,90</span></div>
+    <div class="linha"><span class="nome">16 + aumento + weight decay<small>média de 4 treinos: 0,81, igual a sem aumento</small></span><span class="pista"><span class="barra" style="--v:0.799"></span></span><span class="v">0,80</span><span class="pista d"><span class="barra" style="--v:0.888"></span></span><span class="v">0,89</span></div>
+    <div class="linha"><span class="nome">128 recortes</span><span class="pista"><span class="barra" style="--v:0.845"></span></span><span class="v">0,85</span><span class="pista d"><span class="barra" style="--v:0.916"></span></span><span class="v">0,92</span></div>
+    <div class="linha meta"><span class="nome">1&#8239;958 recortes</span><span class="pista"><span class="barra" style="--v:0.869"></span></span><span class="v">0,87</span><span class="pista d"><span class="barra" style="--v:0.930"></span></span><span class="v">0,93</span></div>
+  </div>
+  <p class="small" style="margin-top:.8em">E quando não temos mais dados? Aproveitamos uma rede já treinada em outros dados: <strong>transfer learning</strong> (Dia 3).</p>
+  <p class="ponte">O placar do dia, e o que ainda falta.</p>
+</section>
+
+<!-- ============================================================ ATO 7 -->
+<section class="divisor">
+  <div class="ato">Ato 7</div>
+  <h2>O placar e a pergunta de amanhã</h2>
+</section>
+
+<section>
+  <h2>O placar no fim do Dia 2</h2>
+  <div class="placar duplo compacto" style="--t:.683;--t2:.812">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span>Dice de campo</span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span><span class="pista d"><span class="barra" style="--v:0.812"></span></span><span class="v">0,81</span></div>
+    <div class="linha"><span class="nome">k-means, 8 bandas<small>Dia 1, sem máscaras</small></span><span class="pista"><span class="barra" style="--v:0.385"></span></span><span class="v">0,39</span><span class="pista d"><span class="barra" style="--v:0.556"></span></span><span class="v">0,56</span></div>
+    <div class="linha fragment"><span class="nome">Logística, só o NDVI<small>um neurônio, 2 parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.636"></span></span><span class="v">0,64</span><span class="pista d"><span class="barra" style="--v:0.778"></span></span><span class="v">0,78</span></div>
+    <div class="linha fragment"><span class="nome">Logística, 8 bandas<small>um neurônio, 9 parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.788"></span></span><span class="v">0,79</span><span class="pista d"><span class="barra" style="--v:0.882"></span></span><span class="v">0,88</span></div>
+    <div class="linha fragment"><span class="nome">MLP, pixel a pixel<small>4&#8239;801 parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.830"></span></span><span class="v">0,83</span><span class="pista d"><span class="barra" style="--v:0.907"></span></span><span class="v">0,91</span></div>
+    <div class="linha fragment"><span class="nome">CNN, 8 camadas (17 px)<small>68 mil parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.867"></span></span><span class="v">0,87</span><span class="pista d"><span class="barra" style="--v:0.929"></span></span><span class="v">0,93</span></div>
+    <div class="linha fragment"><span class="nome">CNN com pooling<small>289 mil parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.869"></span></span><span class="v">0,87</span><span class="pista d"><span class="barra" style="--v:0.930"></span></span><span class="v">0,93</span></div>
+    <div class="linha meta fragment"><span class="nome">U-Net (referência)<small>Dia 3 · pré-treinada, com aumento de dados</small></span><span class="pista"><span class="barra" style="--v:0.877"></span></span><span class="v">0,88</span><span class="pista d"><span class="barra" style="--v:0.934"></span></span><span class="v">0,93</span></div>
+  </div>
+</section>
+
+<!-- OUTROS DATASETS -->
+<section>
+  <h2>E nos outros mundos?</h2>
+  <figure><img src="figuras/outros_mundos.png" alt="IoU de validação de cada modelo nos quatro datasets" style="max-height:430px"></figure>
+  <p class="small">Os mesmos modelos, o mesmo treino. O que a convolução acrescenta <strong>depende do problema</strong>: a água é quase só cor; uma pessoa não tem cor própria, só forma.</p>
+  <div class="cita">IoU na validação: FTW 204 recortes · Sen1Floods11 89 · ISIC 2018 100 (Codella et al., 2019) · COCO val2017, pessoa vs. fundo, 500 imagens (Lin et al., 2014)</div>
+</section>
+
+<section>
+  <h2>O que aprendemos hoje</h2>
+  <div class="cols">
+    <ul>
+      <li><strong>Regressão linear e logística:</strong> soma ponderada + sigmoide (um neurônio).</li>
+      <li><strong>Loss:</strong> máxima verossimilhança → entropia cruzada, suave.</li>
+      <li><strong>Descida do gradiente:</strong> learning rate, lotes.</li>
+      <li><strong>Retropropagação:</strong> a regra da cadeia, automática.</li>
+    </ul>
+    <ul>
+      <li><strong>Convolução:</strong> a regressão na vizinhança, filtros aprendidos.</li>
+      <li><strong>Campo receptivo</strong> e <strong>pooling</strong>.</li>
+      <li><strong>Overfitting:</strong> validação, aumento de dados, weight decay, early stopping.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>A pergunta de amanhã</h2>
+  <div class="cols" style="grid-template-columns:3.2fr 1fr">
+    <div class="caixa laranja"><b>Dois problemas em aberto</b>
+      <p class="small" style="margin:.3em 0 .1em">1. O pooling deu um campo receptivo grande, mas <strong>borrou as bordas</strong>. Como ver longe <strong>sem</strong> perder a resolução?</p>
+      <img src="figuras/pool_bordas.png" alt="Detalhe: sem pooling, nítido; com pooling, borrado" style="max-height:175px;display:block;margin:0 auto">
+      <div class="fragment">
+        <p class="small" style="margin:.5em 0 .1em">2. Com poucos recortes rotulados, a rede <strong>decora</strong>: 0,98 no treino, 0,81 na validação. E se tivermos poucos exemplos?</p>
+        <img src="figuras/sobre16_treino_val.png" alt="Treino quase perfeito, validação com muitos erros" style="max-height:175px;display:block;margin:0 auto">
+      </div>
+    </div>
+    <div class="caixa verde fragment"><b>Dia 3</b>
+      <ul>
+        <li><strong>U-Net:</strong> codificador–decodificador.</li>
+        <li><strong>Transfer learning:</strong> partir de uma rede já treinada.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>A seguir</h2>
+  <div class="cols">
+    <div class="caixa verde"><b>Prática (90 min)</b>
+      <ul style="font-size:.72em">
+        <li>Tensores e GPU</li>
+        <li>Regressão linear com as equações normais</li>
+        <li>Regressão logística à mão: verossimilhança, gradiente, três learning rates</li>
+        <li>A logística de 8 bandas com <code>nn.Conv2d(8, 1, 1)</code></li>
+        <li>Convolução: Sobel, média e uma camada k×k</li>
+        <li>Uma CNN pequena e as suas curvas</li>
+        <li>Aprendeu ou decorou? 16 recortes, sementes, mais dados</li>
+        <li><strong>Desafio:</strong> a melhor CNN na validação</li>
+      </ul></div>
+    <div class="caixa"><b>Amanhã</b>
+      <p>Como ver longe <strong>sem</strong> perder as bordas, e aprender com <strong>poucos</strong> exemplos?</p></div>
+  </div>
+</section>
+
+<section class="referencias">
+  <h2>Referências</h2>
+  <div class="cols" style="gap:32px">
+    <div>
+      <b>Métodos</b>
+      <ul>
+        <li>Legendre, A.-M. (1805). <i>Nouvelles méthodes pour la détermination des orbites des comètes</i>. Paris: Firmin Didot (mínimos quadrados).</li>
+        <li>Fisher, R. A. (1922). On the mathematical foundations of theoretical statistics. <i>Phil. Trans. Royal Society A</i> 222, 309–368.</li>
+        <li>Cox, D. R. (1958). The regression analysis of binary sequences. <i>J. Royal Statistical Society B</i> 20(2), 215–242.</li>
+        <li>Kullback, S.; Leibler, R. A. (1951). On information and sufficiency. <i>Annals of Mathematical Statistics</i> 22(1), 79–86.</li>
+        <li>Cauchy, A. (1847). Méthode générale pour la résolution des systèmes d'équations simultanées. <i>Comptes Rendus</i> 25, 536–538.</li>
+        <li>Robbins, H.; Monro, S. (1951). A stochastic approximation method. <i>Annals of Mathematical Statistics</i> 22(3), 400–407.</li>
+        <li>Rosenblatt, F. (1958). The perceptron. <i>Psychological Review</i> 65(6), 386–408.</li>
+        <li>Rumelhart, D. E.; Hinton, G. E.; Williams, R. J. (1986). Learning representations by back-propagating errors. <i>Nature</i> 323, 533–536.</li>
+        <li>Nair, V.; Hinton, G. E. (2010). Rectified linear units improve restricted Boltzmann machines. <i>ICML</i>.</li>
+        <li>LeCun, Y. et al. (1989). Backpropagation applied to handwritten zip code recognition. <i>Neural Computation</i> 1(4), 541–551.</li>
+        <li>Sobel, I.; Feldman, G. (1968). An isotropic 3×3 image gradient operator. Apresentação no Stanford AI Project.</li>
+        <li>Ioffe, S.; Szegedy, C. (2015). Batch normalization. <i>ICML</i>.</li>
+        <li>Kingma, D. P.; Ba, J. (2015). Adam: a method for stochastic optimization. <i>ICLR</i>.</li>
+        <li>Loshchilov, I.; Hutter, F. (2019). Decoupled weight decay regularization (AdamW). <i>ICLR</i>.</li>
+      </ul>
+    </div>
+    <div>
+      <b>Livro e ferramentas</b>
+      <ul>
+        <li>Prince, S. J. D. (2023). <i>Understanding Deep Learning</i>. MIT Press (capítulos 2 a 10).</li>
+        <li>Paszke, A. et al. (2019). PyTorch: an imperative style, high-performance deep learning library. <i>NeurIPS</i>.</li>
+      </ul>
+      <b>U-Net de referência</b>
+      <ul>
+        <li>Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net. <i>MICCAI</i>.</li>
+        <li>He, K. et al. (2016). Deep residual learning for image recognition. <i>CVPR</i>.</li>
+        <li>Deng, J. et al. (2009). ImageNet: a large-scale hierarchical image database. <i>CVPR</i>.</li>
+      </ul>
+      <b>Dados</b>
+      <ul>
+        <li>Kerner, H. et al. (2024). Fields of The World. arXiv:2409.16252 (AAAI 2025). Licença de cada país.</li>
+        <li>Bonafilia, D. et al. (2020). Sen1Floods11. <i>CVPR Workshops</i>. CC-BY-4.0.</li>
+        <li>Codella, N. et al. (2019). ISIC 2018. arXiv:1902.03368; Tschandl, P. et al. (2018). HAM10000. <i>Scientific Data</i> 5. CC-BY-NC-4.0.</li>
+        <li>Lin, T.-Y. et al. (2014). Microsoft COCO. <i>ECCV</i>. Anotações CC-BY-4.0.</li>
+        <li>Imagens Sentinel-2: Copernicus (ESA).</li>
+      </ul>
+      <p style="margin-top:.6em">Uso só educativo, não comercial.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+
+<script src="../vendor/reveal/reveal.js"></script>
+<script src="../vendor/reveal/plugin/math.js"></script>
+<script src="../vendor/reveal/plugin/highlight.js"></script>
+<script src="../vendor/reveal/plugin/notes.js"></script>
+<script src="../vendor/reveal/plugin/zoom.js"></script>
+<script>
+{
+  // Desenho do MLP (8 → 64 → 64 → 1): 8 entradas, 6 neurônios visíveis por camada oculta
+  const NS = "http://www.w3.org/2000/svg";
+  const nos = document.getElementById("nos"), lig = document.getElementById("lig1");
+  const camadas = [{ x: 70, n: 8, cor: "#C6DEF1", borda: "#3289CD" }, { x: 260, n: 6, cor: "#FAEDCB", borda: "#E4AC16", pontos: true },
+                   { x: 450, n: 6, cor: "#FAEDCB", borda: "#E4AC16", pontos: true }, { x: 590, n: 1, cor: "#C9E4DE", borda: "#56A998" }];
+  const ys = c => Array.from({ length: c.n }, (_, i) => c.n === 1 ? 195 : 60 + i * (270 / (c.n - 1)));
+  for (let k = 0; k < camadas.length - 1; k++)
+    for (const y1 of ys(camadas[k])) for (const y2 of ys(camadas[k + 1])) {
+      const l = document.createElementNS(NS, "line");
+      Object.entries({ x1: camadas[k].x, y1, x2: camadas[k + 1].x, y2 }).forEach(([a, v]) => l.setAttribute(a, v));
+      lig.appendChild(l);
+    }
+  for (const c of camadas) ys(c).forEach((y, i) => {
+    if (c.pontos && i === 3) {
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", c.x); t.setAttribute("y", y + 6); t.setAttribute("text-anchor", "middle");
+      t.setAttribute("font-size", "22"); t.setAttribute("fill", "#888"); t.textContent = "⋮"; nos.appendChild(t); return;
+    }
+    const e = document.createElementNS(NS, "circle");
+    Object.entries({ cx: c.x, cy: y, r: c.n === 8 ? 14 : 16, fill: c.cor, stroke: c.borda, "stroke-width": 2 }).forEach(([a, v]) => e.setAttribute(a, v));
+    nos.appendChild(e);
+  });
+
+  Reveal.initialize({
+    width: 1280, height: 720, margin: 0.05,
+    center: false, hash: true, slideNumber: "c/t", showSlideNumber: "all",
+    transition: "fade", transitionSpeed: "fast", backgroundTransition: "none",
+    controls: false, progress: true,
+    katex: { local: "../vendor/katex" },
+    plugins: [RevealMath.KaTeX, RevealHighlight, RevealNotes, RevealZoom],
+  });
+
+  const botao = document.getElementById("botaoEcra");
+  const raiz = document.documentElement;
+  botao.addEventListener("click", () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else raiz.requestFullscreen().catch(() => {});
+    } catch (e) {}
+    botao.blur();
+  });
+  document.addEventListener("fullscreenchange", () => raiz.classList.toggle("ecra-inteiro", !!document.fullscreenElement));
+}
+</script>
+</body>
+</html>

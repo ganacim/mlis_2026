@@ -109,3 +109,119 @@ def ndwi(f) -> None:
     assert _perto(v[0, 1], 0.0), "com verde = infravermelho o NDWI deve ser 0"
     assert np.isfinite(v[1, 1]), "num píxel com tudo a zero o NDWI não pode dar nan: evita dividir por zero"
     _ok("NDWI correto")
+
+
+# ---------------------------------------------------------------- Dia 2 (precisam do PyTorch)
+
+def minimos_quadrados(f) -> None:
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(500, 3))
+    y = X @ np.array([0.5, -1.0, 2.0]) + 0.3 + rng.normal(scale=0.1, size=500)
+    theta = np.asarray(f(X, y), dtype=float).ravel()
+    assert theta.shape == (4,), (f"com 3 entradas, theta deve ter 4 números (3 pesos e, no fim, o b), não {theta.shape}. "
+                                 "Juntou a coluna de uns a X?")
+    ref = np.linalg.lstsq(np.column_stack([X, np.ones(len(X))]), y, rcond=None)[0]
+    assert np.allclose(theta, ref, atol=1e-6), f"esperava {np.round(ref, 4)}, deu {np.round(theta, 4)}. É (XᵀX) θ = Xᵀy"
+    _ok(f"mínimos quadrados corretos (neste exemplo, pesos {np.round(ref[:3], 2)} e b = {ref[3]:.2f})")
+
+
+def sigmoide(f) -> None:
+    import torch
+
+    z = torch.tensor([0.0, 2.0, -2.0, 30.0, -30.0])
+    p = f(z)
+    assert torch.is_tensor(p) and p.shape == z.shape, "a sigmoide deve devolver um tensor com a mesma forma de z"
+    assert torch.allclose(p, torch.sigmoid(z), atol=1e-6), f"σ(0), σ(2), σ(−2) deviam ser 0,5, 0,881, 0,119; deu {p[:3].tolist()}"
+    _ok("sigmoide correta: σ(0) = 0,5, σ(2) = 0,881, σ(−2) = 0,119")
+
+
+def bce(f) -> None:
+    import torch
+    import torch.nn.functional as F
+
+    p = torch.tensor([0.9, 0.9, 0.2, 0.5], dtype=torch.float64)
+    y = torch.tensor([1.0, 0.0, 0.0, 1.0], dtype=torch.float64)
+    L = f(p, y)
+    assert torch.is_tensor(L) and L.ndim == 0, "a loss deve ser um número só (a média sobre os pixels)"
+    ref = F.binary_cross_entropy(p, y)
+    assert _perto(L, ref, 1e-6), f"esperava {float(ref):.4f}, deu {float(L):.4f}. É a média de −[y log p + (1 − y) log(1 − p)]"
+    assert _perto(f(p[:1], y[:1]), -np.log(0.9), 1e-6), "acertou com confiança (p = 0,9, y = 1): a loss deve ser −log 0,9 = 0,105"
+    _ok(f"entropia cruzada correta (neste exemplo, {float(ref):.4f})")
+
+
+def gradiente(f) -> None:
+    import torch
+
+    g = torch.Generator().manual_seed(0)
+    x = torch.randn(50, generator=g, dtype=torch.float64)
+    y = (torch.rand(50, generator=g, dtype=torch.float64) < 0.6).double()
+    w = torch.tensor(0.7, dtype=torch.float64, requires_grad=True)
+    b = torch.tensor(-0.3, dtype=torch.float64, requires_grad=True)
+    p = torch.sigmoid(w * x + b)
+    L = -(y * torch.log(p) + (1 - y) * torch.log(1 - p)).mean()
+    L.backward()
+    gw, gb = f(x, y, 0.7, -0.3)
+    assert _perto(gw, w.grad, 1e-6), f"dL/dw: o autograd dá {float(w.grad):.5f}, a tua conta deu {float(gw):.5f}"
+    assert _perto(gb, b.grad, 1e-6), f"dL/db: o autograd dá {float(b.grad):.5f}, a tua conta deu {float(gb):.5f}"
+    _ok("gradiente à mão igual ao do autograd (backward)")
+
+
+def convolucao(f) -> None:
+    import torch
+
+    img = torch.tensor([[2, 2, 2, 8, 8], [2, 2, 2, 8, 8], [2, 2, 8, 8, 8], [2, 2, 8, 8, 8], [2, 2, 8, 8, 8]], dtype=torch.float32)
+    sobel = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=torch.float32)
+    s = f(img, sobel)
+    assert torch.is_tensor(s) and s.shape == (3, 3), f"sem padding, uma imagem 5×5 e um filtro 3×3 dão uma saída 3×3, não {tuple(s.shape)}"
+    esperado = torch.tensor([[6, 24, 18], [18, 24, 6], [24, 24, 0]], dtype=torch.float32)
+    assert s[0, 0] == 6, f"a primeira janela (linhas 1 a 3, colunas 1 a 3) deve dar 6, deu {float(s[0, 0])}"
+    assert torch.allclose(s, esperado), f"esperava\n{esperado}\ndeu\n{s}"
+    _ok("convolução correta: [[6, 24, 18], [18, 24, 6], [24, 24, 0]]")
+
+
+def cnn(f) -> None:
+    import torch
+    import torch.nn as nn
+
+    from .treino import n_parametros
+
+    for L, n in [(1, 2433), (4, 30369), (8, 67617)]:
+        m = f(8, L)
+        assert isinstance(m, nn.Module), "cnn deve devolver um nn.Module (por exemplo, um nn.Sequential)"
+        k = n_parametros(m)
+        assert k == n, (f"com {L} camadas esperava {n} parâmetros (os da aula), deu {k}. Cada camada: Conv2d 3×3 "
+                        f"com padding=1, BatchNorm2d e ReLU; no fim uma Conv2d 1×1 com 1 saída")
+    z = f(8, 2).eval()(torch.zeros(2, 8, 32, 32))
+    assert z.shape == (2, 1, 32, 32), f"a saída deve ter forma (N, 1, H, W) igual à entrada, deu {tuple(z.shape)}"
+    _ok("CNN correta: 2 433, 30 369 e 67 617 parâmetros com 1, 4 e 8 camadas (como na aula)")
+
+
+def campo_receptivo(f) -> None:
+    import torch.nn as nn
+
+    for camadas, esperado in [([nn.Conv2d(1, 1, 3, padding=1)], 3),
+                              ([nn.Conv2d(1, 2, 3, padding=1), nn.ReLU(), nn.Conv2d(2, 1, 3, padding=1)], 5),
+                              ([nn.Conv2d(1, 1, 5, padding=2), nn.Conv2d(1, 1, 3, padding=1), nn.Conv2d(1, 1, 3, padding=1)], 9)]:
+        m = nn.Sequential(*camadas)
+        for c in m:
+            if isinstance(c, nn.Conv2d):
+                nn.init.constant_(c.weight, 0.1)
+                nn.init.constant_(c.bias, 1.0)
+        r = f(m, canais=1, tamanho=31)
+        assert r == esperado, f"numa rede com campo receptivo {esperado} pixels, a tua função deu {r}"
+    _ok("campo receptivo medido corretamente (3, 5 e 9 pixels nos exemplos)")
+
+
+def aumento(f) -> None:
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 10000, (8, 6, 6)).astype(np.uint16)
+    y = (x[0] > 5000).astype(np.uint8)
+    vistas = set()
+    for _ in range(200):
+        xa, ya = f(x, y)
+        xa, ya = np.asarray(xa), np.asarray(ya)
+        assert xa.shape == x.shape and ya.shape == y.shape, "a forma da imagem e da máscara não pode mudar"
+        assert np.array_equal(ya, (xa[0] > 5000)), "a máscara precisa girar/espelhar exatamente como a imagem"
+        vistas.add(xa.tobytes())
+    assert len(vistas) == 8, f"devia sair cada uma das 8 versões (4 rotações × espelho ou não); saíram {len(vistas)}"
+    _ok("aumento de dados correto: as 8 versões aparecem e a máscara acompanha a imagem")

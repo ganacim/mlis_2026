@@ -3,3 +3,12 @@
 from . import dados, metricas, verificar, visual
 from .dados import RECORTE_AGUA_DA_AULA, RECORTE_DA_AULA, iterar, iterar_agua, ler_agua, ler_recorte, recortes, recortes_agua
 from .metricas import Placar, avaliar, avaliar_agua, medir
+
+
+def __getattr__(nome):
+    # mlsi.treino precisa do PyTorch: só é importado quando se usa (o Dia 1 corre sem PyTorch).
+    if nome == "treino":
+        import importlib
+
+        return importlib.import_module(".treino", __name__)
+    raise AttributeError(f"module 'mlsi' has no attribute {nome!r}")
