@@ -1,4 +1,4 @@
-"""Treinar redes no FTW com PyTorch (Dia 2 em diante).
+"""Treinar redes no FTW com PyTorch (Dia 2 em diante); no fim, o que o Dia 3 acrescenta (EuroSAT e 3 classes).
 
 Cada pixel tem 8 números: as 4 bandas da janela A seguidas das 4 da janela B
 (B04, B03, B02, B08, B04, B03, B02, B08). O alvo é "campo" = máscara >= 1, como no Dia 1.
@@ -54,13 +54,15 @@ def escolher(particao: str, n: int, semente: int = 123) -> list[int]:
     return torch.randperm(len(recortes(particao)), generator=g)[:n].tolist()
 
 
-def carregar(particao: str = "train", n: int | None = None, semente: int = 123, progresso: bool = True):
+def carregar(particao: str = "train", n: int | None = None, semente: int = 123, progresso: bool = True,
+             classes: int = 2):
     """Lê os recortes de uma partição para a memória.
 
     Devolve (x, y): x com forma (N, 8, 256, 256) em uint16 (como nos arquivos; ocupa metade de float32),
     y com forma (N, 256, 256) em uint8, 1 = campo (máscara >= 1).
     O treino inteiro (1958 recortes) ocupa cerca de 2 GB de memória.
     Com n, só n recortes ao acaso (ver `escolher`).
+    Com classes=3 (Dia 3), y é a máscara inteira: 0 fundo, 1 campo, 2 fronteira.
     """
     df = recortes(particao)
     if n is not None:
@@ -74,7 +76,7 @@ def carregar(particao: str = "train", n: int | None = None, semente: int = 123, 
     y = np.empty((len(df), 256, 256), np.uint8)
     for k, r in enumerate(itens):
         a, b, m = ler_recorte(r.pais, r.aoi_id, bruto=True)
-        x[k, :4], x[k, 4:], y[k] = a, b, m >= 1
+        x[k, :4], x[k, 4:], y[k] = a, b, (m if classes == 3 else m >= 1)
     return x, y
 
 
@@ -302,3 +304,126 @@ def curvas(*historicos, nomes=None, titulo=None, iou=True):
         fig.suptitle(titulo)
     plt.tight_layout()
     plt.show()
+
+
+# ---------------------------------------------------------------- Dia 3: classificar o EuroSAT
+
+# Média e desvio de cada canal (R, G, B, em [0, 1]) nas 21 600 imagens de treino do EuroSAT (partição dos slides).
+MEDIA_EUROSAT = np.array([0.3443, 0.3802, 0.4077], np.float32)
+DESVIO_EUROSAT = np.array([0.2030, 0.1371, 0.1157], np.float32)
+
+
+def normalizar_eurosat(x, dev=None) -> torch.Tensor:
+    """Imagens do EuroSAT (N, 3, 64, 64) em uint8 → float32 normalizado canal a canal (média 0, desvio 1 no treino)."""
+    if not torch.is_tensor(x):
+        x = torch.from_numpy(np.ascontiguousarray(x))
+    if dev is not None:
+        x = x.to(dev)
+    m = torch.as_tensor(MEDIA_EUROSAT, device=x.device).view(1, 3, 1, 1)
+    s = torch.as_tensor(DESVIO_EUROSAT, device=x.device).view(1, 3, 1, 1)
+    return (x.float() / 255 - m) / s
+
+
+@torch.no_grad()
+def prever_classes(modelo, x, lote: int = 256) -> np.ndarray:
+    """A classe prevista (a de maior logit) para cada imagem do EuroSAT x (N, 3, 64, 64) em uint8."""
+    modelo.eval()
+    dev = next(modelo.parameters()).device
+    return torch.cat([modelo(normalizar_eurosat(x[i:i + lote], dev)).argmax(1).cpu()
+                      for i in range(0, len(x), lote)]).numpy()
+
+
+def treinar_classificador(modelo, x, y, i_treino, i_val, epocas: int = 15, lr: float = 1e-3, lote: int = 64,
+                          perda=None, semente: int = 0) -> list[dict]:
+    """Treina um classificador de imagens inteiras (EuroSAT) com AdamW, learning rate em cosseno e aumento de dados
+    (rotações de 90° e espelho). `perda(z, y)` recebe os logits (N, 10) e as classes (N,); por padrão,
+    F.cross_entropy. Mede a accuracy na validação no fim de cada época. Devolve a lista das épocas."""
+    torch.manual_seed(semente)
+    dev = dispositivo()
+    modelo.to(dev)
+    perda = perda or F.cross_entropy
+    opt = torch.optim.AdamW(modelo.parameters(), lr=lr, weight_decay=1e-4)
+    passos = max(1, len(i_treino) // lote)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epocas * passos)
+    g = np.random.default_rng(semente)
+    yt = torch.as_tensor(y)
+    hist, t0 = [], time.time()
+    for ep in range(1, epocas + 1):
+        modelo.train()
+        soma = 0.0
+        for _ in range(passos):
+            i = g.choice(i_treino, lote)
+            xb, yb = normalizar_eurosat(x[i], dev), yt[i].to(dev)
+            k = int(g.integers(4))
+            xb = torch.rot90(xb, k, (2, 3))
+            if g.random() < 0.5:
+                xb = xb.flip(3)
+            l = perda(modelo(xb), yb)
+            opt.zero_grad()
+            l.backward()
+            opt.step()
+            sched.step()
+            soma += l.item()
+        acc = float((prever_classes(modelo, x[i_val]) == y[i_val]).mean())
+        hist.append({"época": ep, "loss treino": soma / passos, "accuracy val": acc})
+        print(f"época {ep:3d}  loss treino {soma / passos:.3f}  |  accuracy val {acc:.3f}  "
+              f"({(time.time() - t0) / 60:.1f} min)", flush=True)
+    return hist
+
+
+# ---------------------------------------------------------------- Dia 3: segmentação com 3 classes
+
+@torch.no_grad()
+def prever_mascara(modelo, x, lote: int = 16) -> np.ndarray:
+    """A classe de cada píxel (0 fundo, 1 campo, 2 fronteira) para recortes x (N, 8, H, W) em uint16."""
+    modelo.eval()
+    dev = next(modelo.parameters()).device
+    return torch.cat([modelo(normalizar(x[i:i + lote], dev)).argmax(1).to(torch.uint8).cpu()
+                      for i in range(0, len(x), lote)]).numpy()
+
+
+def avaliar_mascara(modelo, dados, lote: int = 16) -> dict:
+    """Na partição inteira (contagens somadas antes de dividir): IoU de campo (classes 1 e 2 contra o fundo, como nos
+    Dias 1 e 2), IoU da fronteira (classe 2) e campos encontrados (ver `metricas.campos`), como nos slides do Dia 3."""
+    x, y = dados
+    p = prever_mascara(modelo, x, lote)
+    pc, rc = p >= 1, y >= 1
+    pf, rf = p == 2, y == 2
+    out = {"IoU de campo": (pc & rc).sum() / max((pc | rc).sum(), 1),
+           "IoU da fronteira": (pf & rf).sum() / max((pf | rf).sum(), 1)}
+    nr = npv = ach = 0
+    for pi, yi in zip(p, y):
+        a, b, c = metricas.campos(pi, yi)
+        nr, npv, ach = nr + a, npv + b, ach + c
+    out.update({"campos na referência": nr, "manchas previstas": npv, "campos encontrados": ach,
+                "% campos encontrados": 100 * ach / max(nr, 1), "recortes": len(x)})
+    return {k: float(v) if isinstance(v, (np.floating, float)) else int(v) for k, v in out.items()}
+
+
+def treinar_mascara(modelo, treino, perda, epocas: int = 10, lr: float = 1e-3, lote: int = 16,
+                    passos_por_epoca: int | None = None, tamanho: int | None = None, semente: int = 0) -> list[dict]:
+    """Treina uma rede de 3 classes (saída (N, 3, H, W)) com AdamW, learning rate em cosseno e aumento de dados.
+    `perda(z, y)` recebe os logits (N, 3, H, W) e a máscara (N, H, W) com 0, 1, 2. Devolve a loss de cada época.
+    (Para poupar tempo, não mede a validação em cada época: use `avaliar_mascara` no fim.)"""
+    torch.manual_seed(semente)
+    np.random.seed(semente)
+    dev = dispositivo()
+    modelo.to(dev)
+    opt = torch.optim.AdamW(modelo.parameters(), lr=lr, weight_decay=1e-4)
+    carregador = lotes(*treino, lote=lote, aumento=True, tamanho=tamanho, passos=passos_por_epoca)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epocas * len(carregador))
+    hist, t0 = [], time.time()
+    for ep in range(1, epocas + 1):
+        modelo.train()
+        soma, n = 0.0, 0
+        for xb, yb in carregador:
+            xb, yb = normalizar(xb, dev), yb.to(dev).long()
+            l = perda(modelo(xb), yb)
+            opt.zero_grad()
+            l.backward()
+            opt.step()
+            sched.step()
+            soma, n = soma + l.item(), n + 1
+        hist.append({"época": ep, "loss treino": soma / n})
+        print(f"época {ep:3d}  loss treino {soma / n:.3f}  ({(time.time() - t0) / 60:.1f} min)", flush=True)
+    return hist

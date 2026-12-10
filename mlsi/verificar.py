@@ -225,3 +225,131 @@ def aumento(f) -> None:
         vistas.add(xa.tobytes())
     assert len(vistas) == 8, f"devia sair cada uma das 8 versões (4 rotações × espelho ou não); saíram {len(vistas)}"
     _ok("aumento de dados correto: as 8 versões aparecem e a máscara acompanha a imagem")
+
+
+# ---------------------------------------------------------------- Dia 3
+
+def softmax(f) -> None:
+    import torch
+
+    z = torch.tensor([[2.0, 1.0, 0.1], [0.0, 0.0, 0.0], [1000.0, 0.0, -1000.0]])
+    p = f(z)
+    assert torch.is_tensor(p) and p.shape == z.shape, "a softmax deve devolver um tensor com a mesma forma de z"
+    assert torch.isfinite(p).all(), ("com logits grandes (1000) a softmax não pode dar nan nem inf: subtraia o maior logit "
+                                    "de cada linha antes da exponencial (não muda o resultado)")
+    assert torch.allclose(p.sum(1), torch.ones(3), atol=1e-6), "cada linha deve somar 1"
+    assert torch.allclose(p, torch.softmax(z, 1), atol=1e-6), f"esperava {torch.softmax(z, 1)[0].tolist()} na 1.ª linha"
+    _ok("softmax correta: [2; 1; 0,1] → [0,659; 0,242; 0,099], e estável com logits grandes")
+
+
+def entropia_cruzada(f) -> None:
+    import torch
+    import torch.nn.functional as F
+
+    g = torch.Generator().manual_seed(0)
+    z = torch.randn(64, 10, generator=g) * 3
+    y = torch.randint(10, (64,), generator=g)
+    L = f(z, y)
+    assert torch.is_tensor(L) and L.ndim == 0, "a loss deve ser um número só (a média sobre as imagens)"
+    ref = F.cross_entropy(z, y)
+    assert _perto(L, ref, 1e-5), f"esperava {float(ref):.4f}, deu {float(L):.4f}. É a média de −log p[y] (p = softmax(z))"
+    zz = torch.tensor([[200.0, 0.0, -200.0]])
+    assert torch.isfinite(f(zz, torch.tensor([2]))), "com logits grandes não pode dar inf: use torch.logsumexp"
+    _ok(f"entropia cruzada correta (neste exemplo, {float(ref):.4f}, igual a F.cross_entropy)")
+
+
+def classificador(f) -> None:
+    import torch
+
+    from .treino import n_parametros
+
+    m = f()
+    n = n_parametros(m)
+    assert n == 1176746, f"a CNN da aula tem 1 176 746 parâmetros, a sua tem {n}"
+    z = m.eval()(torch.zeros(2, 3, 64, 64))
+    assert z.shape == (2, 10), f"a saída deve ter forma (N, 10): 10 logits por imagem, não {tuple(z.shape)}"
+    z = m.eval()(torch.zeros(1, 3, 128, 128))
+    assert z.shape == (1, 10), "com a média global, a rede deve aceitar imagens de qualquer tamanho"
+    _ok("classificador correto: 1 176 746 parâmetros, 10 logits por imagem, aceita qualquer tamanho")
+
+
+def matriz_confusao(f) -> None:
+    ref = np.array([0, 0, 1, 1, 1, 2, 2, 2, 2])
+    prev = np.array([0, 1, 1, 1, 2, 2, 2, 0, 2])
+    C = np.asarray(f(prev, ref, 3))
+    esperado = np.array([[1, 1, 0], [0, 2, 1], [1, 0, 3]])
+    assert C.shape == (3, 3), f"com 3 classes a matriz é 3 × 3, não {C.shape}"
+    assert np.array_equal(C, esperado), (f"esperava\n{esperado}\n(linha = classe verdadeira, coluna = classe prevista), "
+                                         f"deu\n{C}")
+    _ok("matriz de confusão correta (linha = classe verdadeira, coluna = prevista)")
+
+
+def gradcam(f) -> None:
+    import torch
+    import torch.nn as nn
+
+    # Numa rede "mapas → média global → linear", o Grad-CAM tem fórmula: o gradiente da nota da classe c em
+    # relação ao mapa k é w[c, k] / (H·W) em todos os píxeis, logo α_k = w[c, k] / (H·W).
+    torch.manual_seed(0)
+    mapas = nn.Conv2d(3, 6, 3, padding=1)
+    lin = nn.Linear(6, 4)
+    modelo = nn.Sequential(mapas, nn.ReLU(), nn.AdaptiveAvgPool2d(1), nn.Flatten(), lin).eval()
+    x = torch.randn(1, 3, 7, 7)
+    with torch.no_grad():
+        A = torch.relu(mapas(x))[0]
+    for c in (1, 3):
+        with torch.no_grad():
+            esperado = torch.relu((lin.weight[c].view(6, 1, 1) / 49 * A).sum(0))
+        cam = f(modelo, modelo[1], x, c)
+        cam = torch.as_tensor(cam).detach().squeeze()
+        assert cam.shape == (7, 7), f"o mapa deve ter a forma dos mapas da camada (7 × 7), não {tuple(cam.shape)}"
+        assert torch.allclose(cam, esperado, atol=1e-5), ("o mapa não confere. Passos: (1) hook na camada para guardar "
+                                                          "os mapas A; (2) g = autograd.grad(z[0, classe], A); "
+                                                          "(3) α = média de g em cada mapa; (4) ReLU(Σ α_k A_k)")
+    _ok("Grad-CAM correto")
+
+
+def conv_transposta(f) -> None:
+    import torch
+    import torch.nn.functional as F
+
+    casos = [(torch.tensor([[1.0, 2], [3, 4]]), torch.tensor([[1.0, 0], [1, 1]]), 2),
+             (torch.tensor([[1.0, 2], [3, 4]]), torch.ones(3, 3), 2),
+             (torch.randn(3, 4, generator=torch.Generator().manual_seed(0)),
+              torch.randn(3, 3, generator=torch.Generator().manual_seed(1)), 2)]
+    for x, w, s in casos:
+        ref = F.conv_transpose2d(x[None, None], w[None, None], stride=s)[0, 0]
+        out = torch.as_tensor(f(x, w, s)).float()
+        assert out.shape == ref.shape, (f"entrada {tuple(x.shape)}, filtro {tuple(w.shape)}, passo {s}: a saída tem forma "
+                                        f"{tuple(ref.shape)} = (n − 1)·passo + k, não {tuple(out.shape)}")
+        assert torch.allclose(out, ref, atol=1e-5), f"esperava\n{ref}\ndeu\n{out}"
+    _ok("convolução transposta correta: igual a F.conv_transpose2d nos três casos (2×2, 3×3 com sobreposição, ao acaso)")
+
+
+def unet(f) -> None:
+    import torch
+
+    from .treino import n_parametros
+
+    m = f(8, 3)
+    n = n_parametros(m)
+    assert n == 1951203, f"a U-Net pequena da aula tem 1 951 203 parâmetros, a sua tem {n}"
+    for t in (64, 256):
+        z = m.eval()(torch.zeros(1, 8, t, t))
+        assert z.shape == (1, 3, t, t), f"entrada (1, 8, {t}, {t}): a saída deve ter forma (1, 3, {t}, {t}), não {tuple(z.shape)}"
+    _ok("U-Net correta: 1 951 203 parâmetros, 3 números por píxel, saída do tamanho da entrada")
+
+
+def dice_suave(f) -> None:
+    import torch
+
+    z = torch.tensor([[[[2.0, -1.0], [0.5, 0.0]], [[0.0, 1.0], [0.5, 2.0]], [[-1.0, 0.0], [1.0, -2.0]]]])
+    y = torch.tensor([[[0, 1], [2, 1]]])
+    L = f(z, y)
+    assert torch.is_tensor(L) and L.ndim == 0, "a perda Dice deve ser um número só"
+    assert _perto(L, 0.32584, 1e-4), (f"esperava 0,3258 (Dice por classe 0,726, 0,782, 0,515), deu {float(L):.4f}. "
+                                      "É 1 − a média, nas 3 classes, de 2 Σ p·r / (Σ p + Σ r), com p = softmax(z)")
+    z.requires_grad_(True)
+    f(z, y).backward()
+    assert z.grad is not None and z.grad.abs().sum() > 0, "a perda tem de ser derivável (use a softmax, não o argmax)"
+    _ok("perda Dice correta (neste exemplo, 0,3258) e derivável")

@@ -7,6 +7,8 @@ Cada recorte tem 256 × 256 píxeis e três ficheiros:
   guardadas como refletância × 10000 (inteiros);
 - máscara: 0 fundo, 1 campo, 2 fronteira. "Campo" é tudo o que é ≥ 1.
 
+E do EuroSAT (Dia 3): 27 000 imagens Sentinel-2 RGB de 64 × 64 píxeis, cada uma com uma de 10 classes de uso do solo.
+
 E do Sen1Floods11 (água, para o extra do Dia 1): recortes de 512 × 512 píxeis com as 13 bandas
 do Sentinel-2 (B01 … B12, ver BANDAS_13) e uma máscara com 1 água, 0 não água, −1 sem dados (nuvens).
 """
@@ -22,6 +24,7 @@ LISTA = RAIZ / "dados" / "recortes.csv"
 FTW = Path(os.environ.get("MLSI_FTW", RAIZ / "dados" / "ftw"))
 LISTA_AGUA = RAIZ / "dados" / "sen1floods11.csv"
 AGUA = Path(os.environ.get("MLSI_SEN1FLOODS11", RAIZ / "dados" / "sen1floods11"))
+EUROSAT = Path(os.environ.get("MLSI_EUROSAT", RAIZ / "dados" / "eurosat"))
 
 BANDAS = ["B04 (vermelho)", "B03 (verde)", "B02 (azul)", "B08 (infravermelho próximo)"]
 
@@ -108,3 +111,41 @@ def iterar_agua(particao: str = "val"):
     for id_ in recortes_agua(particao).id:
         img, m = ler_agua(id_)
         yield id_, img, m
+
+
+# EuroSAT (classificação, Dia 3)
+
+CLASSES_EUROSAT = ["cultura anual", "floresta", "vegetação herbácea", "rodovia", "industrial", "pastagem",
+                   "cultura permanente", "residencial", "rio", "mar/lago"]  # pela ordem das pastas (alfabética, em inglês)
+
+
+def ler_eurosat():
+    """Devolve (x, y): x (27000, 3, 64, 64) em uint8 (RGB), y (27000,) com a classe (0 a 9, ver CLASSES_EUROSAT).
+
+    Lê as imagens de dados/eurosat/2750/<classe>/*.jpg (baixadas com `python baixar_dados.py --eurosat`) e guarda
+    uma cópia em dados/eurosat/eurosat.npz, para as próximas vezes serem rápidas."""
+    cache = EUROSAT / "eurosat.npz"
+    if cache.exists():
+        z = np.load(cache)
+        return z["x"], z["y"]
+    pasta = EUROSAT / "2750"
+    if not pasta.exists():
+        raise FileNotFoundError(f"{pasta} não existe. Já correste `python baixar_dados.py --eurosat`?")
+    from PIL import Image
+
+    xs, ys = [], []
+    for k, c in enumerate(sorted(q.name for q in pasta.iterdir() if q.is_dir())):
+        for f in sorted((pasta / c).glob("*.jpg")):
+            xs.append(np.asarray(Image.open(f).convert("RGB")))
+            ys.append(k)
+    x, y = np.stack(xs).transpose(0, 3, 1, 2).copy(), np.array(ys, np.int64)
+    np.savez(cache, x=x, y=y)
+    return x, y
+
+
+def particoes_eurosat(n: int = 27000, semente: int = 0):
+    """Partição fixa (a dos slides): 80 % treino, 10 % validação, 10 % teste, ao acaso com a semente 0.
+    Devolve três arrays de índices."""
+    idx = np.random.default_rng(semente).permutation(n)
+    a, b = int(0.8 * n), int(0.9 * n)
+    return idx[:a], idx[a:b], idx[b:]

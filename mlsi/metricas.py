@@ -107,6 +107,30 @@ def avaliar_agua(prever, particao: str = "val", progresso: bool = True) -> dict:
     return out
 
 
+def campos(previsao: np.ndarray, referencia: np.ndarray, area_min: int = 16) -> tuple[int, int, int]:
+    """Campos encontrados num recorte (Dia 3). `previsao` e `referencia` têm as 3 classes (0 fundo, 1 campo, 2 fronteira).
+
+    Cada campo é uma componente conexa da classe 1 (píxeis de campo que se tocam; as fronteiras separam-nos).
+    Um campo da referência conta como **encontrado** se alguma mancha prevista tiver IoU > 0,5 com ele
+    (a regra do COCO para objetos). Só contam manchas e campos com pelo menos `area_min` píxeis.
+    Devolve (campos na referência, manchas previstas, campos encontrados)."""
+    from scipy import ndimage
+
+    lr, nr = ndimage.label(np.asarray(referencia) == 1)
+    lp, np_ = ndimage.label(np.asarray(previsao) == 1)
+    ar = np.bincount(lr.ravel(), minlength=nr + 1)
+    ap = np.bincount(lp.ravel(), minlength=np_ + 1)
+    okr = np.flatnonzero(ar >= area_min)
+    okr = okr[okr > 0]
+    okp = np.flatnonzero(ap >= area_min)
+    okp = okp[okp > 0]
+    inter = np.bincount((lr.astype(np.int64) * (np_ + 1) + lp).ravel(), minlength=(nr + 1) * (np_ + 1))
+    inter = inter.reshape(nr + 1, np_ + 1)
+    iou_ = inter / np.maximum(ar[:, None] + ap[None, :] - inter, 1)
+    achados = (iou_[okr][:, okp] > 0.5).any(1).sum() if len(okp) else 0
+    return len(okr), len(okp), int(achados)
+
+
 class Placar:
     """Guarda os resultados de cada regra e desenha-os como nos slides (IoU e Dice de campo)."""
 

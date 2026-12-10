@@ -38,10 +38,11 @@ pip install -r requirements.txt
 python baixar_dados.py --particoes val test   # chega para o Dia 1 (~400 recortes, ~0,5 GB)
 python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 2
 python baixar_dados.py --agua --particoes val test   # água (Sen1Floods11, ~180 recortes, ~0,4 GB): extra do Dia 1
+python baixar_dados.py --eurosat                     # EuroSAT RGB (27 000 imagens 64 × 64, ~90 MB): Dia 3
 ```
 
 O script pode ser interrompido e repetido: o que já está baixado não volta a ser baixado.
-Os ficheiros ficam em `dados/ftw/` e `dados/sen1floods11/`.
+Os ficheiros ficam em `dados/ftw/`, `dados/sen1floods11/` e `dados/eurosat/`.
 
 ## 3. Verificar
 
@@ -76,6 +77,14 @@ O notebook do Dia 2 lê o treino inteiro para a memória (~2 GB de RAM). Com uma
 poucos minutos. Sem GPU, o notebook passa sozinho para uma versão leve (menos recortes, pedaços de 128 × 128 e menos
 épocas), mais lenta mas possível.
 
+## 6. Antes do Dia 3
+
+- baixar o EuroSAT (`python baixar_dados.py --eurosat`, ~90 MB);
+- ter o `torchvision` instalado (secção 4): o notebook usa a ResNet34 da ImageNet, cujos pesos (~85 MB) o `torchvision`
+  baixa sozinho na primeira vez (é preciso internet nesse momento).
+
+Com uma GPU, o notebook do Dia 3 treina três redes em cerca de 5 minutos no total. Sem GPU, usa uma versão leve.
+
 ## Organização
 
 ```
@@ -86,8 +95,9 @@ dados/sen1floods11.csv a lista dos recortes de água (Sen1Floods11, partições 
 mlsi/                  a biblioteca do curso
   dados.py             ler recortes e percorrer partições
   visual.py            cor verdadeira, falsa cor, máscaras, mapa de erros
-  metricas.py          precisão, sensibilidade, IoU, Dice; avaliar uma regra numa partição; placar
-  treino.py            Dia 2 em diante (PyTorch): Dataset, normalização, laço de treino, curvas, avaliar uma rede
+  metricas.py          precisão, sensibilidade, IoU, Dice; avaliar uma regra numa partição; placar; campos encontrados
+  treino.py            Dia 2 em diante (PyTorch): Dataset, normalização, laço de treino, curvas, avaliar uma rede;
+                       Dia 3: classificar o EuroSAT e treinar/avaliar redes com 3 classes
   verificar.py         testes para os exercícios
 notebooks/             um notebook por dia
 ```
@@ -107,5 +117,10 @@ Portugal e África do Sul) só permitem uso não comercial. Aqui são usadas só
 Os recortes de água são do **Sen1Floods11**: D. Bonafilia et al., *Sen1Floods11: a georeferenced dataset to train
 and test deep learning flood algorithms for Sentinel-1*, CVPR Workshops (2020),
 [github.com/cloudtostreet/Sen1Floods11](https://github.com/cloudtostreet/Sen1Floods11), licença CC-BY-4.0.
+
+As imagens de classificação do Dia 3 são do **EuroSAT**: P. Helber et al., *EuroSAT: A Novel Dataset and Deep Learning
+Benchmark for Land Use and Land Cover Classification*, IEEE JSTARS 12(7) (2019),
+[github.com/phelber/EuroSAT](https://github.com/phelber/EuroSAT), licença MIT. A foto da gata (Chelsea) vem com o
+scikit-image.
 
 O código deste repositório está em domínio público (CC0, ver `LICENSE`).

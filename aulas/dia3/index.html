@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dia 3 · Da classificação à U-Net</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/reveal/reset.css">
+<link rel="stylesheet" href="../vendor/reveal/reveal.css">
+<link rel="stylesheet" href="../tema/mlsi.css">
+<style>
+  /* Componentes só do Dia 3: grades numéricas (convolução transposta) e cadeias de caixas */
+  .reveal .grade { display: inline-grid; gap: 3px; font-variant-numeric: tabular-nums; vertical-align: middle; }
+  .reveal .grade span { width: 1.9em; height: 1.9em; display: grid; place-items: center; background: #f1f3f5; border-radius: 3px; font-size: .8em; }
+  .reveal .grade span.a { background: var(--azul-c); color: var(--titulo); font-weight: 650; }
+  .reveal .grade span.b { background: var(--amarelo-c); font-weight: 650; }
+  .reveal .grade span.c { background: var(--verde-c); font-weight: 650; }
+  .reveal .grade span.d { background: var(--magenta-c); color: #8a1d58; font-weight: 650; }
+  .reveal .g4 { grid-template-columns: repeat(4, 1.9em); }
+  .reveal .g2 { grid-template-columns: repeat(2, 1.9em); }
+  .reveal .g3 { grid-template-columns: repeat(3, 1.9em); }
+  .reveal .g5 { grid-template-columns: repeat(5, 1.9em); }
+  .reveal .conta.mini { font-size: .72em; }
+  /* célula onde dois ou mais carimbos se sobrepõem: soma */
+  .reveal .grade span.s { background: #fff; outline: 2.5px solid var(--cinza); outline-offset: -2.5px; font-weight: 750; }
+  /* convolução transposta: cada bloco da saída é carimbado num passo; a célula da entrada que carimba fica marcada */
+  .reveal .grade span.carimbo:not(.visible) { background: #f1f3f5; color: transparent; }
+  .reveal .grade span.marca.current-fragment { outline: 3px solid var(--titulo); outline-offset: 1px; }
+  .reveal .conta .passo { font-size: .55em; color: var(--cinza); min-height: 1.4em; text-align: center; }
+  .reveal .conta { display: flex; align-items: center; gap: .8em; justify-content: center; }
+  .reveal .conta .op { font-size: 1.3em; color: var(--cinza); }
+  .reveal .conta figure figcaption { font-size: .55em; }
+  .reveal .cadeia { display: flex; align-items: stretch; gap: .35em; justify-content: center; font-size: .72em; }
+  .reveal .cadeia .no { background: #f4f9fd; border: 1px solid var(--azul-c); border-radius: 8px; padding: .35em .6em; text-align: center; line-height: 1.3; }
+  .reveal .cadeia .no b { display: block; color: var(--titulo); font-weight: 650; }
+  .reveal .cadeia .no.verde { background: #f1f8f6; border-color: var(--verde-c); }
+  .reveal .cadeia .no.amarelo { background: #fdf8ea; border-color: var(--amarelo-c); }
+  .reveal .cadeia .no.magenta { background: #fbf0f6; border-color: var(--magenta-c); }
+  .reveal .cadeia .seta { align-self: center; color: var(--azul); font-size: 1.2em; }
+  .reveal .grande-num { font-family: var(--r-heading-font); font-size: 2.2em; font-weight: 700; color: var(--titulo); line-height: 1; }
+  .reveal table.tabela tr.destaque td { background: #f1f8f6; font-weight: 650; }
+  .reveal .placar.compacto { gap: .3em; font-size: .74em; }
+</style>
+</head>
+<body>
+
+<button class="botao-ecra" id="botaoEcra" title="Tela cheia (tecla F)" aria-label="Tela cheia">
+  <svg class="entrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
+<div class="rodape">Machine Learning e Segmentação de Imagens · Dia 3</div>
+
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ TÍTULO -->
+<section class="titulo">
+  <div class="curso">Machine Learning e Segmentação de Imagens · Dia 3</div>
+  <h1>Segmentação com deep learning: da classificação à U-Net</h1>
+  <div class="autor"><b>Francisco Ganacim</b><br>IMPA, Instituto de Matemática Pura e Aplicada</div>
+  <div class="logos"><img src="../tema/logos/impa.png" alt="IMPA"><span>Minicurso na Universidade de Cabo Verde (Uni-CV)</span><img src="../tema/logos/unicv.svg" alt="Universidade de Cabo Verde (Uni-CV)"></div>
+  <div class="faixa"></div>
+</section>
+
+<!-- ============================================================ ATO 0 -->
+<section>
+  <h2>Onde paramos</h2>
+  <div class="placar compacto" style="--t:.683">
+    <div class="linha cab"><span>validação (204 recortes)</span><span>IoU de campo</span><span></span></div>
+    <div class="linha trivial"><span class="nome">"tudo é campo"<small>linha trivial</small></span><span class="pista"><span class="barra" style="--v:0.683"></span></span><span class="v">0,68</span></div>
+    <div class="linha"><span class="nome">k-means, 8 bandas<small>Dia 1, sem máscaras</small></span><span class="pista"><span class="barra" style="--v:0.385"></span></span><span class="v">0,39</span></div>
+    <div class="linha"><span class="nome">Logística, 8 bandas<small>um neurônio</small></span><span class="pista"><span class="barra" style="--v:0.788"></span></span><span class="v">0,79</span></div>
+    <div class="linha"><span class="nome">MLP, pixel a pixel</span><span class="pista"><span class="barra" style="--v:0.830"></span></span><span class="v">0,83</span></div>
+    <div class="linha"><span class="nome">CNN com pooling<small>289 mil parâmetros</small></span><span class="pista"><span class="barra" style="--v:0.869"></span></span><span class="v">0,87</span></div>
+    <div class="linha meta"><span class="nome">U-Net (referência)<small>hoje</small></span><span class="pista"><span class="barra" style="--v:0.877"></span></span><span class="v">0,88</span></div>
+  </div>
+  <p class="small fragment" style="margin-top:.9em">A CNN do Dia 2, dita de outro jeito: para cada pixel, olha uma janela de 32 px em volta e responde "campo ou não". É um <strong>classificador</strong> com <strong>1 pixel de saída</strong>, aplicado em cada posição.</p>
+</section>
+
+<section>
+  <h2>Dois problemas em aberto</h2>
+  <div class="cols">
+    <div class="caixa laranja"><b>1. O pooling borrou as bordas</b>
+      <img src="figuras/pool_bordas.png" alt="Detalhe: sem pooling, nítido; com pooling, borrado" style="max-height:230px;display:block;margin:.3em auto">
+      <p class="small">Como ver longe <strong>sem</strong> perder a resolução?</p></div>
+    <div class="caixa laranja"><b>2. Com poucos recortes, a rede decora</b>
+      <img src="figuras/sobre16_treino_val.png" alt="Treino quase perfeito, validação com muitos erros" style="max-height:230px;display:block;margin:.3em auto">
+      <p class="small">16 recortes: 0,98 no treino, 0,81 na validação. <strong>Fica para a próxima aula.</strong></p></div>
+  </div>
+  <p class="ponte">Para chegar lá, um passo atrás: o classificador mais simples não é por pixel.</p>
+</section>
+
+<section>
+  <h2>O dia de hoje</h2>
+  <ol class="roteiro">
+    <li>Como classificar uma imagem inteira?<span>CNN classificadora, softmax</span></li>
+    <li>O que a CNN aprendeu a ver?<span>filtros, features, pesos</span></li>
+    <li>Onde ela olhou?<span>Grad-CAM</span></li>
+    <li>Como voltar à resolução da imagem?<span>convolução transposta, autoencoder, U-Net</span></li>
+    <li>Como desenhar cada campo?<span>3 classes, perda Dice</span></li>
+    <li>E nos outros datasets?<span>água, pele, pessoas</span></li>
+  </ol>
+</section>
+
+<!-- ============================================================ ATO 1 -->
+<section class="divisor">
+  <div class="ato">Ato 1</div>
+  <h2>Como classificar uma imagem inteira?</h2>
+</section>
+
+<section>
+  <h2>Uma resposta por imagem: o EuroSAT</h2>
+  <figure><img src="figuras/eurosat_grade.png" alt="Uma imagem de cada uma das 10 classes do EuroSAT" style="max-height:390px"></figure>
+  <ul class="small">
+    <li>27&#8239;000 imagens <strong>Sentinel-2</strong> (o mesmo satélite do FTW), 64×64 px = 640 m de lado, RGB.</li>
+    <li class="fragment"><strong>10 classes</strong> de uso do solo. A pergunta: <em>qual é a classe desta imagem?</em></li>
+  </ul>
+  <div class="cita">Helber, P. et al. (2019). EuroSAT. <i>IEEE JSTARS</i> 12(7). Licença MIT. Partição fixa: 21&#8239;600 treino, 2&#8239;700 validação, 2&#8239;700 teste.</div>
+</section>
+
+<section>
+  <h2>A CNN classificadora</h2>
+  <figure><img src="figuras/arq_classif.png" alt="Diagrama: blocos de convolução e pooling até 8×8×256, média global, 256 números, 10 saídas" style="max-height:300px"></figure>
+  <ul class="small">
+    <li>Os mesmos blocos do Dia 2: convolução 3×3, ReLU, pooling. A imagem diminui (64 → 8), os canais aumentam (3 → 256).</li>
+    <li class="fragment"><strong>Média global</strong> (<em>global average pooling</em>): a média de cada um dos 256 mapas 8×8. Sobram 256 números, um resumo da imagem inteira.</li>
+    <li class="fragment">Uma camada linear: <strong>10 saídas</strong>, uma por classe. No Dia 2 a saída era um mapa (1 número por pixel); aqui, 10 números para a imagem.</li>
+  </ul>
+  <div class="cita">Convoluções no padrão da VGG: Simonyan, K.; Zisserman, A. (2015). Very deep convolutional networks for large-scale image recognition. <i>ICLR</i> · Média global: Lin, M.; Chen, Q.; Yan, S. (2014). Network in network. <i>ICLR</i></div>
+</section>
+
+<section>
+  <h2>Várias classes: a softmax</h2>
+  <p style="text-align:center">$$p_k = \frac{e^{z_k}}{\sum_{j=1}^{10} e^{z_j}}, \qquad p_k > 0, \quad \sum_k p_k = 1$$</p>
+  <figure class="fragment"><img src="figuras/softmax_exemplo.png" alt="Uma imagem de rio, os 10 logits e as 10 probabilidades" style="max-height:290px"></figure>
+  <p class="small fragment">Com 2 classes, a softmax é a <strong>sigmoide</strong> do Dia 2: $p_1 = \frac{e^{z_1}}{e^{z_0} + e^{z_1}} = \sigma(z_1 - z_0)$.</p>
+</section>
+
+<section>
+  <h2>A loss: a mesma verossimilhança, com um dado de 10 faces</h2>
+  <div class="cols meio">
+    <div class="caixa"><b>Dia 2: 2 classes (Bernoulli)</b>
+      <p>$P(y_i \mid x_i) = p_i^{y_i}(1-p_i)^{1-y_i}$</p>
+      <p>$\ell_i = -[y_i \log p_i + (1-y_i)\log(1-p_i)]$</p></div>
+    <div class="caixa verde fragment"><b>Hoje: 10 classes</b>
+      <p>$P(y_i \mid x_i) = p_{i,\,y_i}$, a probabilidade que a rede deu à classe certa</p>
+      <p>$\ell_i = -\log p_{i,\,y_i}$ &nbsp;&nbsp; (entropia cruzada)</p></div>
+  </div>
+  <ul class="small">
+    <li class="fragment">No rio do slide anterior: $-\log 0{,}76 = 0{,}28$. Se a rede desse 0,99: $0{,}01$. Se desse 0,10: $2{,}3$.</li>
+    <li class="fragment">O mesmo treino: AdamW, lotes de 64, 15 épocas (~25 s numa GPU).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Resultado: 97% no teste</h2>
+  <div class="cols c1-2 meio">
+    <div>
+      <div class="grande-num">0,97</div>
+      <p class="small">accuracy no teste (2&#8239;700 imagens)<br>0,98 no treino</p>
+      <p class="small fragment">As confusões fazem sentido: <strong>vegetação herbácea ↔ cultura permanente</strong>, cultura permanente → cultura anual, residencial → industrial, rio → rodovia.</p>
+    </div>
+    <figure><img src="figuras/confusao.png" alt="Matriz de confusão no teste" style="max-height:470px"></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Uma classificadora gigante: ResNet34 na ImageNet</h2>
+  <div class="cols c2-1 meio">
+    <ul>
+      <li><strong>ImageNet:</strong> 1,2 milhão de fotos, <strong>1&#8239;000 classes</strong> (120 raças de cão, aviões, cogumelos...).</li>
+      <li class="fragment"><strong>ResNet34:</strong> um classificador como o nosso, com 34 camadas e 21 milhões de parâmetros. Entrada 224×224, saída 1&#8239;000 classes.</li>
+      <li class="fragment">Como treinar 34 camadas? Com um truque: o <strong>bloco residual</strong> (próximo slide).</li>
+    </ul>
+    <div class="caixa verde fragment"><b>Vamos usar a ResNet34 três vezes</b>
+      <ul class="small"><li>para ver o que ela aprendeu (Ato 2);</li><li>para ver onde ela olha (Ato 3);</li><li>como ponto de partida de uma U-Net (próxima aula).</li></ul></div>
+  </div>
+  <div class="cita">Deng, J. et al. (2009). ImageNet. <i>CVPR</i> · He, K. et al. (2016). Deep residual learning for image recognition. <i>CVPR</i></div>
+</section>
+
+<section>
+  <h2>O bloco residual e a ResNet34</h2>
+  <div class="cols" style="grid-template-columns:1.25fr 1fr;align-items:start;gap:24px">
+    <div>
+      <figure style="margin:0"><img src="figuras/bloco_residual.png" alt="Bloco residual: duas convoluções 3×3 calculam F(x); um atalho leva x direto até a soma; a saída é F(x) + x" style="max-height:320px"></figure>
+      <ul class="small">
+        <li>O bloco não aprende a saída inteira, só a <strong>correção</strong> $F(x)$.</li>
+        <li class="fragment">Nada a corrigir? Basta $F = 0$, e $x$ passa. O gradiente também passa direto pelo atalho.</li>
+      </ul>
+    </div>
+    <figure class="fragment" style="margin:0"><img src="figuras/arq_resnet34.png" alt="ResNet34: entrada 224×224×3, conv 7×7 e max pooling, 4 etapas com 3, 4, 6 e 3 blocos residuais (64, 128, 256, 512 canais), média global, camada linear com 1000 classes" style="max-height:510px"></figure>
+  </div>
+  <div class="cita" style="bottom:72px">He, K.; Zhang, X.; Ren, S.; Sun, J. (2016). Deep residual learning for image recognition. <i>CVPR</i></div>
+  <p class="ponte">A rede acerta. Mas o que ela aprendeu a ver?</p>
+</section>
+
+<!-- ============================================================ ATO 2 -->
+<section class="divisor">
+  <div class="ato">Ato 2</div>
+  <h2>O que a CNN aprendeu a ver?</h2>
+</section>
+
+<section>
+  <h2>Os filtros da primeira camada</h2>
+  <figure><img src="figuras/filtros_r34.png" alt="Os 64 filtros 7×7 RGB da primeira camada da ResNet34" style="max-height:270px"></figure>
+  <ul class="small">
+    <li>Os 64 filtros 7×7 da ResNet34, desenhados como imagens RGB.</li>
+    <li class="fragment"><strong>Bordas</strong> em várias direções, <strong>manchas de cor</strong>, <strong>texturas</strong> finas. São os filtros de Sobel do Dia 2, mas ninguém os escolheu: vieram do treino.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Que imagem mais excita um canal?</h2>
+  <figure><img src="figuras/distill_otimizacao.png" alt="Do ruído à imagem que ativa um neurônio, em quatro passos da otimização" style="max-height:250px"></figure>
+  <ul class="small">
+    <li>A descida do gradiente do Dia 2, <strong>ao contrário</strong>: os pesos ficam fixos e quem muda é a <strong>imagem</strong>.</li>
+    <li class="fragment">Começa no ruído e sobe o gradiente da ativação $S_c$ de um canal: $\displaystyle I^\star = \arg\max_I\; S_c(I) - \lambda R(I)$.</li>
+    <li class="fragment">$R(I)$ é uma regularização que mantém a imagem "natural" (sem ela, sai um ruído que a rede adora).</li>
+  </ul>
+  <div class="cita">Olah, Mordvintsev, Schubert (2017), <i>Distill</i>, CC-BY 4.0 · GoogLeNet, camada mixed4a, unidade 11</div>
+</section>
+
+<section>
+  <h2>Das bordas aos objetos</h2>
+  <figure><img src="figuras/distill_camadas.png" alt="Imagens que mais ativam canais de cinco camadas da GoogLeNet: bordas, texturas, padrões, partes e objetos" style="max-height:470px"></figure>
+  <div class="cita">Olah, C.; Mordvintsev, A.; Schubert, L. (2017). Feature visualization. <i>Distill</i>. CC-BY 4.0 · GoogLeNet treinada na ImageNet</div>
+</section>
+
+<section>
+  <h2>A imagem gerada e as fotos que a rede escolhe</h2>
+  <figure><img src="figuras/distill_exemplos.png" alt="Quatro neurônios: a imagem gerada e as nove fotos da ImageNet que mais ativam cada um" style="max-height:430px"></figure>
+  <p class="small fragment">As primeiras camadas são <strong>genéricas</strong> (servem para qualquer imagem); as últimas são do problema.</p>
+  <div class="cita">Olah, Mordvintsev, Schubert (2017), <i>Distill</i>, CC-BY 4.0</div>
+</section>
+
+<section>
+  <h2>E os pesos? Sozinhos não dizem nada</h2>
+  <div class="cols" style="margin-top:.2em">
+    <div style="text-align:center"><b class="small">sem contexto</b></div>
+    <div style="text-align:center"><b class="small">com a visualização de cada ponta</b></div>
+  </div>
+  <figure><img src="figuras/distill/pesos_contexto.png" alt="Os pesos 5×5 entre dois neurônios, sem e com as visualizações dos neurônios de entrada e de saída" style="max-height:170px"></figure>
+  <ul class="small">
+    <li>Os pesos 5×5 que ligam um canal de uma camada a um canal da camada seguinte. Sozinhos, são uma mancha de números.</li>
+    <li class="fragment">Com a imagem de cada ponta: um detector de <strong>cabeça de cão</strong> alimenta, deslocado para o lado, um detector de <strong>cão</strong>. O peso diz <strong>onde</strong> a cabeça deve estar em relação ao corpo.</li>
+  </ul>
+  <div class="cita">Voss, C. et al. (2021). Visualizing weights. <i>Distill</i>. CC-BY 4.0 · InceptionV1 (GoogLeNet)</div>
+</section>
+
+<section>
+  <h2>Uma curva feita de curvas</h2>
+  <div class="cols" style="margin-top:.1em">
+    <div style="text-align:center"><b class="small">curvas <span style="color:var(--verde)">excitam</span> curvas na mesma orientação</b></div>
+    <div style="text-align:center"><b class="small">e <span style="color:#c0392b">inibem</span> as de orientação oposta</b></div>
+  </div>
+  <figure><img src="figuras/distill/curvas_excita_inibe.png" alt="Pesos entre detectores de curva de duas camadas: verde quando as orientações coincidem, vermelho quando são opostas" style="max-height:330px"></figure>
+  <p class="small fragment">Os pesos <strong>desenham a curva</strong>: o detector da camada seguinte soma detectores mais simples ao longo da tangente.</p>
+  <div class="cita">Cammarata, N. et al. (2021). Curve circuits. <i>Distill</i>. CC-BY 4.0 · InceptionV1, camadas mixed3a → mixed3b</div>
+</section>
+
+<section>
+  <h2>O algoritmo das curvas, lido nos pesos</h2>
+  <figure><img src="figuras/distill/curvas_circuito.png" alt="Famílias de neurônios de cinco camadas da InceptionV1 e como se ligam até os detectores de curva" style="max-height:400px"></figure>
+  <p class="small">Filtros de Gabor e contraste de cor → linhas → curvas pequenas, ângulos → <strong>curvas</strong>. Cada camada monta formas um pouco mais complexas a partir da anterior.</p>
+  <div class="cita">Cammarata, N. et al. (2021). Curve circuits. <i>Distill</i>. CC-BY 4.0</div>
+</section>
+
+<section>
+  <h2>Um carro = janelas em cima de rodas</h2>
+  <div class="cols meio" style="grid-template-columns:1.5fr 1fr">
+    <figure><img src="figuras/distill/pesos_carro.png" alt="O neurônio do carro e, em cada posição dos seus pesos, a combinação dos neurônios de entrada: janelas em cima, rodas embaixo" style="max-height:400px"></figure>
+    <ul class="small">
+      <li>À esquerda: o neurônio "carro".</li>
+      <li class="fragment">À direita: em cada uma das 5×5 posições dos seus pesos, o que a camada anterior precisa mostrar.</li>
+      <li class="fragment"><strong>Janelas em cima, rodas embaixo.</strong> O carro é uma regra escrita nos pesos: uma convolução que junta partes na posição certa.</li>
+    </ul>
+  </div>
+  <div class="cita" style="bottom:72px">Voss, C. et al. (2021). Visualizing weights. <i>Distill</i>. CC-BY 4.0 · também em Olah, C. et al. (2020). Zoom In. <i>Distill</i></div>
+  <p class="ponte">A rede diz "cão". Mas o rótulo era só uma palavra: ela sabe <em>onde</em> está o cão?</p>
+</section>
+
+<!-- ============================================================ ATO 3 -->
+<section class="divisor">
+  <div class="ato">Ato 3</div>
+  <h2>Onde ela olhou?</h2>
+</section>
+
+<section>
+  <h2>Grad-CAM: o gradiente diz quais mapas importam</h2>
+  <div class="cadeia" style="margin:.3em 0 .8em">
+    <div class="no"><b>mapas do último bloco</b>$A_1, \dots, A_{512}$, cada um 7×7</div><div class="seta">→</div>
+    <div class="no amarelo"><b>peso de cada mapa</b>$\alpha_k = $ média de $\dfrac{\partial z_\text{cão}}{\partial A_k}$</div><div class="seta">→</div>
+    <div class="no magenta"><b>mapa da classe</b>$\text{CAM} = \text{ReLU}\big(\textstyle\sum_k \alpha_k A_k\big)$</div>
+  </div>
+  <figure class="fragment" style="margin:0"><img src="figuras/gradcam_passos.png" alt="Grad-CAM passo a passo: a foto do cão, quatro dos 512 mapas 7×7 do último bloco com os seus pesos alfa, a soma pesada com ReLU e o mapa ampliado sobre a foto" style="max-height:340px"></figure>
+  <p class="small fragment" style="margin-top:.2em">$\alpha_k$ grande: aumentar o mapa $A_k$ aumenta a nota de "cão". <strong>Nenhuma máscara foi usada:</strong> a rede só viu rótulos de imagem inteira.</p>
+  <div class="cita">Selvaraju, R. R. et al. (2017). Grad-CAM: visual explanations from deep networks via gradient-based localization. <i>ICCV</i></div>
+</section>
+
+<section>
+  <h2>Grad-CAM em fotos do COCO</h2>
+  <figure><img src="figuras/gradcam_coco.png" alt="Grad-CAM 7×7 e a região com limiar comparada com a máscara do COCO, para cão, gato, zebra e elefante" style="max-height:440px"></figure>
+  <p class="small">Em cima: o mapa 7×7. Embaixo: <span style="color:var(--amarelo);font-weight:650">mapa ampliado com limiar 0,5</span> e o contorno da <strong>máscara do COCO</strong> (branco).</p>
+  <div class="cita">ResNet34 da ImageNet, sem treino nenhum · COCO val2017 (Lin et al., 2014) · os melhores exemplos de cada categoria (escolha automática)</div>
+</section>
+
+<section>
+  <h2>Uma segmentação sem máscaras, mas grosseira</h2>
+  <div class="cols meio" style="grid-template-columns:1.25fr 1fr">
+    <table class="tabela" style="font-size:.72em;white-space:nowrap">
+      <tr><th>COCO val2017</th><th>imagens</th><th>IoU Grad-CAM</th><th>"tudo é o objeto"</th></tr>
+      <tr><td>cão</td><td>177</td><td><strong>0,34</strong></td><td>0,15</td></tr>
+      <tr><td>gato</td><td>184</td><td><strong>0,44</strong></td><td>0,19</td></tr>
+      <tr><td>zebra</td><td>85</td><td><strong>0,51</strong></td><td>0,25</td></tr>
+      <tr><td>elefante</td><td>89</td><td><strong>0,51</strong></td><td>0,29</td></tr>
+      <tr><td>urso</td><td>49</td><td><strong>0,48</strong></td><td>0,24</td></tr>
+    </table>
+    <ul class="small">
+      <li>Em todas as imagens de cada categoria, o Grad-CAM com limiar tem o <strong>dobro</strong> do IoU da linha trivial.</li>
+      <li class="fragment">Mas cada célula do mapa cobre <strong>32×32 pixels</strong>. Não desenha a orelha do cão.</li>
+      <li class="fragment">E muito menos a linha de <strong>1–2 pixels</strong> entre dois campos.</li>
+    </ul>
+  </div>
+  <p class="ponte">O "o quê" está no fundo da rede, numa grade pequena. Como voltar à resolução da imagem?</p>
+</section>
+
+<!-- ============================================================ ATO 4 -->
+<section class="divisor">
+  <div class="ato">Ato 4</div>
+  <h2>Como voltar à resolução da imagem?</h2>
+</section>
+
+<section>
+  <h2>Ampliar aprendendo: a convolução transposta</h2>
+  <div class="conta" style="margin-top:.4em">
+    <figure><div class="grade g2"><span class="a fragment custom marca" data-fragment-index="1">1</span><span class="b fragment custom marca" data-fragment-index="2">2</span><span class="c fragment custom marca" data-fragment-index="3">3</span><span class="d fragment custom marca" data-fragment-index="4">4</span></div><figcaption>entrada 2×2</figcaption></figure>
+    <span class="op">⊛ᵀ</span>
+    <figure><div class="grade g2"><span>1</span><span>0</span><span>1</span><span>1</span></div><figcaption>filtro 2×2, passo 2</figcaption></figure>
+    <span class="op">=</span>
+    <figure><div class="grade g4">
+      <span class="a fragment custom carimbo" data-fragment-index="1">1</span><span class="a fragment custom carimbo" data-fragment-index="1">0</span><span class="b fragment custom carimbo" data-fragment-index="2">2</span><span class="b fragment custom carimbo" data-fragment-index="2">0</span>
+      <span class="a fragment custom carimbo" data-fragment-index="1">1</span><span class="a fragment custom carimbo" data-fragment-index="1">1</span><span class="b fragment custom carimbo" data-fragment-index="2">2</span><span class="b fragment custom carimbo" data-fragment-index="2">2</span>
+      <span class="c fragment custom carimbo" data-fragment-index="3">3</span><span class="c fragment custom carimbo" data-fragment-index="3">0</span><span class="d fragment custom carimbo" data-fragment-index="4">4</span><span class="d fragment custom carimbo" data-fragment-index="4">0</span>
+      <span class="c fragment custom carimbo" data-fragment-index="3">3</span><span class="c fragment custom carimbo" data-fragment-index="3">3</span><span class="d fragment custom carimbo" data-fragment-index="4">4</span><span class="d fragment custom carimbo" data-fragment-index="4">4</span></div><figcaption>saída 4×4</figcaption></figure>
+  </div>
+  <ul class="small">
+    <li class="fragment" data-fragment-index="1">Cada número da entrada <strong>carimba</strong> o filtro, multiplicado por ele, no seu lugar da saída. A saída é 2× maior.</li>
+  </ul>
+  <p class="small fragment" data-fragment-index="5" style="text-align:center;margin:.5em 0 .1em">Filtro <strong>3×3</strong> (todo de 1), passo 2: os carimbos se <strong>sobrepõem</strong> e, onde se encontram, <strong>somam</strong>.</p>
+  <div class="conta mini fragment" data-fragment-index="5">
+    <figure><div class="grade g2"><span class="a">1</span><span class="b">2</span><span class="c">3</span><span class="d">4</span></div><figcaption>entrada 2×2</figcaption></figure>
+    <span class="op">⊛ᵀ</span>
+    <figure><div class="grade g3"><span>1</span><span>1</span><span>1</span><span>1</span><span>1</span><span>1</span><span>1</span><span>1</span><span>1</span></div><figcaption>filtro 3×3, passo 2</figcaption></figure>
+    <span class="op">=</span>
+    <figure><div class="grade g5">
+      <span class="a">1</span><span class="a">1</span><span class="s">3</span><span class="b">2</span><span class="b">2</span>
+      <span class="a">1</span><span class="a">1</span><span class="s">3</span><span class="b">2</span><span class="b">2</span>
+      <span class="s">4</span><span class="s">4</span><span class="s">10</span><span class="s">6</span><span class="s">6</span>
+      <span class="c">3</span><span class="c">3</span><span class="s">7</span><span class="d">4</span><span class="d">4</span>
+      <span class="c">3</span><span class="c">3</span><span class="s">7</span><span class="d">4</span><span class="d">4</span></div><figcaption>saída 5×5 (contorno: soma)</figcaption></figure>
+  </div>
+  <ul class="small">
+    <li class="fragment" data-fragment-index="6">Os pesos do filtro são <strong>aprendidos</strong>, como os de uma convolução. É a convolução com passo 2 andando ao contrário: aquela reduz, esta amplia.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Autoencoder: comprimir e reconstruir</h2>
+  <figure><img src="figuras/arq_autoencoder.png" alt="Diagrama do autoencoder: codificador até 32×32×8, decodificador com convoluções transpostas até 256×256×8" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>O <strong>alvo é a própria imagem</strong>: a rede aprende sem máscaras, minimizando o erro quadrático (MSE) entre a entrada e a saída.</li>
+    <li class="fragment">O gargalo: 32×32×8 = <strong>8&#8239;192 números</strong>. A entrada tem 256×256×8 = 524&#8239;288: <strong>64× menos</strong>. A rede é obrigada a resumir.</li>
+  </ul>
+  <div class="cita">Hinton, G. E.; Salakhutdinov, R. R. (2006). Reducing the dimensionality of data with neural networks. <i>Science</i> 313</div>
+</section>
+
+<section>
+  <h2>Como se treina: a imagem é o próprio rótulo</h2>
+  <div class="caixa verde" style="max-width:640px;margin:0 auto .8em"><b>Autoencoder</b>
+    <p>só a imagem $x$: o alvo é ela mesma</p>
+    <p>$L = \frac{1}{N}\sum_i \big\|\,x_i - D(E(x_i))\,\big\|^2$</p>
+    <p class="small">qualquer imagem serve, sem rótulo nenhum</p></div>
+  <pre class="fragment"><code class="language-python">for xb in lotes:                    # 16 recortes de 256×256×8
+    l = F.mse_loss(modelo(xb), xb)  # o alvo é a própria entrada
+    opt.zero_grad(); l.backward(); opt.step()</code></pre>
+  <p class="small fragment">O resto é o treino do Dia 2: retropropagação, AdamW (learning rate $10^{-3}$), 20 épocas nos 1&#8239;958 recortes de treino do FTW, 1,5 min numa GPU. Na validação: MSE 0,031.</p>
+</section>
+
+<section>
+  <h2>O espaço latente: cada imagem vira um ponto</h2>
+  <figure><img src="figuras/latente_mnist.png" alt="MNIST com gargalo de 2 números: as 10 000 imagens de teste como pontos do plano, agrupadas por dígito; ao lado, o que o decodificador desenha em cada ponto de uma grade" style="max-height:440px"></figure>
+  <p class="small" style="text-align:center;margin-top:.3em">MNIST, gargalo de <strong>2 números</strong>. Sem ver um rótulo, a rede separa os dígitos: 10 vizinhos no plano acertam <strong>73%</strong> (teste).</p>
+  <div class="cita">LeCun, Y. et al. (1998). Gradient-based learning applied to document recognition. <i>Proc. IEEE</i> 86(11) (MNIST)</div>
+</section>
+
+<section>
+  <h2>No FTW: o quê, mas não onde</h2>
+  <figure><img src="figuras/latente.png" alt="Cada pedaço de 8×8 px vira 8 números no gargalo: um ponto. Projeção em 2D, pontos coloridos por fundo, campo e fronteira, com seis recortes de exemplo" style="max-height:440px"></figure>
+  <p class="small" style="text-align:center;margin-top:.3em">Cada pedaço de 8×8 px vira <strong>8 números</strong>, um ponto. Pedaços <strong>parecidos</strong> ficam perto, mesmo de classes diferentes (2 e 6).</p>
+  <p class="ponte">A linha fina não cabe no gargalo. O que volta, então, na reconstrução?</p>
+</section>
+
+<section>
+  <h2>O que volta do gargalo</h2>
+  <figure><img src="figuras/ae_recorte_sem_pontes.png" alt="Recorte da aula: original e reconstrução do autoencoder (borrada), com um detalhe ampliado" style="max-height:440px"></figure>
+  <p class="small" style="text-align:center;margin:.2em 0">Reconstrói 96,9% da variância, mas somem as estradas e as linhas entre os campos.</p>
+  <p class="ponte">E se o detalhe fosse por fora do gargalo, por pontes? É a U-Net.</p>
+</section>
+
+<section>
+  <h2>A U-Net</h2>
+  <figure><img src="figuras/arq_unet.png" alt="Diagrama da U-Net: codificador, decodificador com as pontes concatenadas, e a imagem reconstruída na saída" style="max-height:370px"></figure>
+  <ul class="small">
+    <li>Em cada nível do decodificador: ampliar ×2 e <strong>concatenar</strong> (<code>torch.cat</code>) o mapa que vem pela ponte, por exemplo 64×64×(256+128); depois, 2 convoluções.</li>
+    <li class="fragment">É o autoencoder com pontes: a saída é a <strong>imagem</strong> reconstruída (8 bandas).</li>
+  </ul>
+  <div class="cita">Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net: convolutional networks for biomedical image segmentation. <i>MICCAI</i></div>
+</section>
+
+<section>
+  <h2>Com pontes, o detalhe volta</h2>
+  <figure><img src="figuras/ae_recorte.png" alt="Recorte da aula: original, reconstrução do autoencoder (borrada) e do mesmo autoencoder com pontes (nítida), com um detalhe ampliado" style="max-height:440px"></figure>
+  <p class="small" style="text-align:center;margin:.2em 0">O mesmo autoencoder, com as pontes da U-Net: 96,9% → <strong>99,4%</strong> da variância. O "o quê" vem do fundo; o "onde", da ponte.</p>
+  <p class="ponte">Para a imagem, é trapaça: basta copiar. Para a máscara, é o que queremos.</p>
+</section>
+
+<section>
+  <h2>Trocar o alvo: a máscara</h2>
+  <figure><img src="figuras/arq_unet_mascara.png" alt="A mesma U-Net; na saída, 3 probabilidades por pixel (fundo, campo, fronteira) e a máscara, a classe mais provável" style="max-height:370px"></figure>
+  <ul class="small">
+    <li>A mesma rede; só o fim muda: <strong>3 probabilidades por pixel</strong> (a softmax do Ato 1, em cada pixel). A máscara é a classe mais provável.</li>
+    <li class="fragment">A loss compara as probabilidades com a máscara de referência: a entropia cruzada do Ato 1, em cada pixel. 1,95 milhão de parâmetros.</li>
+  </ul>
+  <div class="cita">Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net: convolutional networks for biomedical image segmentation. <i>MICCAI</i></div>
+</section>
+
+<!-- ============================================================ ATO 5 -->
+<section class="divisor">
+  <div class="ato">Ato 5</div>
+  <h2>Como desenhar cada campo?</h2>
+</section>
+
+<section>
+  <h2>Para que serve a borda nítida: separar os campos</h2>
+  <figure><img src="figuras/campos_dia2.png" alt="Recorte da aula, a referência com cada campo de uma cor (78), as 8 manchas da CNN do Dia 2 e as 19 da U-Net" style="max-height:360px"></figure>
+  <ul class="small">
+    <li>Para a agricultura, interessa <strong>cada campo</strong>: a área de cada parcela, quantos campos, o que cada um plantou.</li>
+    <li class="fragment">Na validação há <strong>16&#8239;792 campos</strong>. A CNN do Dia 2 vê <strong>1&#8239;936 manchas</strong>; a U-Net, <strong>2&#8239;896</strong>. As duas com IoU de campo 0,87: a métrica não vê a diferença.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>3 classes e uma métrica nova</h2>
+  <div class="cols">
+    <div class="caixa"><b>Pedir as fronteiras</b>
+      <p>A máscara do FTW tem 3 classes: <strong>fundo</strong>, <strong>campo</strong>, <strong>fronteira</strong> (a linha de 1–2 px entre campos vizinhos).</p>
+      <p class="small">Fronteira: <strong>8%</strong> dos pixels (validação). Se a rede desenhar as fronteiras, os campos se separam sozinhos.</p></div>
+    <div class="caixa verde fragment"><b>Campos encontrados</b>
+      <p>Um campo é <strong>encontrado</strong> se algum pedaço previsto tiver IoU &gt; 0,5 com ele (a regra do COCO para objetos).</p>
+      <p class="small">Campos encontrados = campos achados ÷ campos da referência. CNN do Dia 2: <strong>3%</strong>.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>A experiência: pooling, codificador–decodificador, U-Net</h2>
+  <table class="tabela" style="margin:.2em auto 0;font-size:.72em">
+    <tr><th>validação (204 recortes)</th><th>IoU de campo</th><th>IoU da fronteira</th><th>campos encontrados</th><th>parâmetros</th></tr>
+    <tr><td>CNN com pooling, 2 classes (Dia 2)</td><td>0,87</td><td>—</td><td>3%</td><td>289 mil</td></tr>
+    <tr class="fragment"><td>a mesma CNN, 3 classes</td><td>0,86</td><td>0,07</td><td>4%</td><td>290 mil</td></tr>
+    <tr class="fragment"><td>codificador–decodificador, sem pontes</td><td>0,87</td><td>0,10</td><td>6%</td><td>1,76 M</td></tr>
+    <tr class="fragment"><td><strong>U-Net</strong> (com pontes)</td><td>0,87</td><td>0,12</td><td>7%</td><td>1,95 M</td></tr>
+  </table>
+  <ul class="small" style="margin-top:.7em">
+    <li class="fragment">O IoU de campo não se mexe. A fronteira e os campos encontrados melhoram, mas pouco.</li>
+    <li class="fragment">A U-Net enxerga a fronteira, mas a desenha <strong>fraca e com buracos</strong>.</li>
+  </ul>
+  <p class="ponte">Será que o problema é o que pedimos para a rede minimizar?</p>
+</section>
+
+<section>
+  <h2>Por que a fronteira ainda some: a loss</h2>
+  <ul>
+    <li>A fronteira é <strong>8%</strong> dos pixels. A entropia cruzada é a <strong>média</strong> sobre os pixels.</li>
+    <li class="fragment">Na dúvida, dizer "não é fronteira" erra pouco: 92% dos pixels concordam. A rede aprende a ser tímida com a classe rara.</li>
+    <li class="fragment">Pergunta: uma rede que <strong>nunca</strong> diz fronteira, mas acerta todo o resto, tem que accuracy? <span class="fragment">92%.</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>A perda Dice: cada classe pesa o mesmo</h2>
+  <div class="cols c1-2 meio">
+    <div class="caixa"><b>Dice (Dia 1)</b>
+      <p>$\dfrac{2\,|P \cap R|}{|P| + |R|}$</p>
+      <p class="small">P, R: conjuntos de pixels (0 ou 1)</p></div>
+    <div class="caixa verde fragment"><b>Dice suave, para cada classe $c$</b>
+      <p>$D_c = \dfrac{2\sum_i p_{i,c}\, r_{i,c}}{\sum_i p_{i,c} + \sum_i r_{i,c}}$</p>
+      <p class="small">$p_{i,c}$: probabilidade (softmax) · $r_{i,c} \in \{0, 1\}$: referência</p>
+      <p>$\mathcal{L} = \frac{1}{N}\sum_i \text{CE}(p_i, r_i) + \big(1 - \tfrac13 \textstyle\sum_c D_c\big)$</p>
+      <p class="small">$\text{CE}(p_i, r_i) = -\log p_{i,\,r_i}$: a entropia cruzada do Ato 1, no pixel $i$</p></div>
+  </div>
+  <ul class="small">
+    <li class="fragment">A <strong>média das 3 classes</strong>: a fronteira pesa 1/3 da perda Dice, mesmo sendo 8% dos pixels.</li>
+    <li class="fragment">No Dia 2 não dava para otimizar o IoU (uma escada). Com probabilidades no lugar de 0/1, o Dice fica <strong>suave</strong> e dá para derivar.</li>
+  </ul>
+  <div class="cita">Milletari, F.; Navab, N.; Ahmadi, S.-A. (2016). V-Net. <i>3DV</i></div>
+</section>
+
+<section>
+  <h2>O maior salto do dia veio da loss</h2>
+  <table class="tabela" style="margin:.1em auto 0;font-size:.66em">
+    <tr><th>validação (204 recortes)</th><th>IoU de campo</th><th>IoU da fronteira</th><th>campos encontrados</th></tr>
+    <tr><td>a mesma CNN, 3 classes</td><td>0,86</td><td>0,07</td><td>4%</td></tr>
+    <tr><td>codificador–decodificador</td><td>0,87</td><td>0,10</td><td>6%</td></tr>
+    <tr><td>U-Net, entropia cruzada</td><td>0,87</td><td>0,12</td><td>7%</td></tr>
+    <tr class="destaque"><td>U-Net, entropia cruzada + Dice</td><td>0,87</td><td>0,23</td><td>17%</td></tr>
+  </table>
+  <figure style="margin-top:.4em"><img src="figuras/fronteiras.png" alt="No recorte da aula: a referência e as fronteiras previstas pelas quatro redes" style="max-height:255px"></figure>
+</section>
+
+<section>
+  <h2>De volta ao recorte: os campos se separam?</h2>
+  <figure><img src="figuras/campos_comparacao.png" alt="Recorte da aula: referência com 78 campos; CNN do Dia 2, U-Net com entropia cruzada e U-Net com CE + Dice, cada uma com o número de manchas e de campos encontrados" style="max-height:360px"></figure>
+  <ul class="small">
+    <li>No recorte: <strong>4 → 10 → 17</strong> dos 78 campos encontrados. Na validação: 3% → 7% → <strong>17%</strong> (2&#8239;859 de 16&#8239;792).</li>
+    <li class="fragment">Melhorou muito, mas a maioria dos campos ainda se junta com os vizinhos.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ ATO 6 -->
+<section class="divisor">
+  <div class="ato">Ato 6</div>
+  <h2>E nos outros datasets?</h2>
+</section>
+
+<section>
+  <h2>A mesma receita na água, na pele e em pessoas</h2>
+  <figure><img src="figuras/outros_exemplos.png" alt="Uma imagem de validação de cada dataset (água, pele, pessoas), a referência e as previsões da CNN com pooling, da U-Net pequena e da U-Net ResNet34 pré-treinada" style="max-height:540px"></figure>
+</section>
+
+<section>
+  <h2>O que a U-Net acrescenta depende do problema</h2>
+  <figure><img src="figuras/outros_placar.png" alt="IoU de validação por dataset (campos, água, pele, pessoas) para a linha trivial, a CNN com pooling e as três U-Nets" style="max-height:400px"></figure>
+  <ul class="small">
+    <li><strong>Água</strong>: é quase só cor; todas ficam em 0,82–0,83. <strong>Pele</strong>: é forma; as pontes e o campo receptivo levam de 0,63 a 0,81.</li>
+    <li class="fragment"><strong>Pessoas</strong>: é preciso saber o que é uma pessoa. Do zero, 0,42; partindo da ImageNet, <strong>0,68</strong>. Começar de uma rede pré-treinada: a próxima aula.</li>
+  </ul>
+  <div class="cita">IoU na validação: FTW 204 recortes (IoU de campo) · Sen1Floods11 89 (Bonafilia et al., 2020) · ISIC 2018 100 (Codella et al., 2019) · COCO val2017, pessoa vs. fundo, 500 (Lin et al., 2014)</div>
+</section>
+
+
+
+<section class="referencias">
+  <h2>Referências</h2>
+  <div class="cols" style="gap:32px">
+    <div>
+      <b>Métodos</b>
+      <ul>
+        <li>Simonyan, K.; Zisserman, A. (2015). Very deep convolutional networks for large-scale image recognition (VGG). <i>ICLR</i>.</li>
+        <li>Lin, M.; Chen, Q.; Yan, S. (2014). Network in network (global average pooling). <i>ICLR</i>.</li>
+        <li>He, K. et al. (2016). Deep residual learning for image recognition. <i>CVPR</i>.</li>
+        <li>Zeiler, M. D.; Fergus, R. (2014). Visualizing and understanding convolutional networks. <i>ECCV</i>.</li>
+        <li>Olah, C.; Mordvintsev, A.; Schubert, L. (2017). Feature visualization. <i>Distill</i>. distill.pub/2017/feature-visualization.</li>
+        <li>Voss, C. et al. (2021). Visualizing weights. <i>Distill</i> (série Circuits).</li>
+        <li>Cammarata, N. et al. (2021). Curve circuits. <i>Distill</i> (série Circuits).</li>
+        <li>Olah, C. et al. (2020). Zoom in: an introduction to circuits. <i>Distill</i>.</li>
+        <li>Selvaraju, R. R. et al. (2017). Grad-CAM: visual explanations from deep networks via gradient-based localization. <i>ICCV</i>.</li>
+        <li>Dumoulin, V.; Visin, F. (2016). A guide to convolution arithmetic for deep learning. arXiv:1603.07285.</li>
+        <li>Hinton, G. E.; Salakhutdinov, R. R. (2006). Reducing the dimensionality of data with neural networks. <i>Science</i> 313, 504–507.</li>
+        <li>Long, J.; Shelhamer, E.; Darrell, T. (2015). Fully convolutional networks for semantic segmentation. <i>CVPR</i>.</li>
+        <li>Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net. <i>MICCAI</i>.</li>
+        <li>Milletari, F.; Navab, N.; Ahmadi, S.-A. (2016). V-Net (perda Dice). <i>3DV</i>.</li>
+      </ul>
+    </div>
+    <div>
+      <b>Livro e ferramentas</b>
+      <ul>
+        <li>Prince, S. J. D. (2023). <i>Understanding Deep Learning</i>. MIT Press (capítulos 10, 11 e 17).</li>
+        <li>Paszke, A. et al. (2019). PyTorch. <i>NeurIPS</i>; torchvision (pesos da ResNet34).</li>
+      </ul>
+      <b>Dados</b>
+      <ul>
+        <li>Deng, J. et al. (2009). ImageNet. <i>CVPR</i>.</li>
+        <li>LeCun, Y. et al. (1998). Gradient-based learning applied to document recognition. <i>Proc. IEEE</i> 86(11) (MNIST).</li>
+        <li>Helber, P. et al. (2019). EuroSAT. <i>IEEE JSTARS</i> 12(7). Licença MIT.</li>
+        <li>Lin, T.-Y. et al. (2014). Microsoft COCO. <i>ECCV</i>. Anotações CC-BY-4.0.</li>
+        <li>Kerner, H. et al. (2024). Fields of The World. arXiv:2409.16252 (AAAI 2025). Licença de cada país.</li>
+        <li>Bonafilia, D. et al. (2020). Sen1Floods11. <i>CVPR Workshops</i>. CC-BY-4.0.</li>
+        <li>Codella, N. et al. (2019). ISIC 2018. arXiv:1902.03368; Tschandl, P. et al. (2018). HAM10000. <i>Scientific Data</i> 5. CC-BY-NC-4.0.</li>
+        <li>Imagens Sentinel-2: Copernicus (ESA).</li>
+      </ul>
+      <b>Figuras</b>
+      <ul><li>Ato 2: Olah, Mordvintsev, Schubert (2017); Voss et al. (2021); Cammarata et al. (2021). Todas do <i>Distill</i>, CC-BY 4.0.</li></ul>
+      <p style="margin-top:.6em">Uso só educativo, não comercial.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+
+<script src="../vendor/reveal/reveal.js"></script>
+<script src="../vendor/reveal/plugin/math.js"></script>
+<script src="../vendor/reveal/plugin/highlight.js"></script>
+<script src="../vendor/reveal/plugin/notes.js"></script>
+<script src="../vendor/reveal/plugin/zoom.js"></script>
+<script>
+{
+  Reveal.initialize({
+    width: 1280, height: 720, margin: 0.05,
+    center: false, hash: true, slideNumber: "c/t", showSlideNumber: "all",
+    transition: "fade", transitionSpeed: "fast", backgroundTransition: "none",
+    controls: false, progress: true,
+    katex: { local: "../vendor/katex" },
+    plugins: [RevealMath.KaTeX, RevealHighlight, RevealNotes, RevealZoom],
+  });
+
+  const botao = document.getElementById("botaoEcra");
+  const raiz = document.documentElement;
+  botao.addEventListener("click", () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else raiz.requestFullscreen().catch(() => {});
+    } catch (e) {}
+    botao.blur();
+  });
+  document.addEventListener("fullscreenchange", () => raiz.classList.toggle("ecra-inteiro", !!document.fullscreenElement));
+}
+</script>
+</body>
+</html>
