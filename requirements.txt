@@ -1,4 +1,4 @@
-# Dia 1 (corre em CPU). O PyTorch instala-se à parte: ver o README.
+# Dia 1 (corre em CPU). O PyTorch (Dia 2) e o SAM 2 (Dia 4) instalam-se à parte: ver o README.
 numpy>=1.26
 pandas>=2.1
 rasterio>=1.3

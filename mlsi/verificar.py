@@ -353,3 +353,114 @@ def dice_suave(f) -> None:
     f(z, y).backward()
     assert z.grad is not None and z.grad.abs().sum() > 0, "a perda tem de ser derivável (use a softmax, não o argmax)"
     _ok("perda Dice correta (neste exemplo, 0,3258) e derivável")
+
+
+# ---------------------------------------------------------------- Dia 4
+
+def atencao(f) -> None:
+    import torch
+    import torch.nn.functional as F
+
+    X = torch.tensor([[2.0, 0.0], [2.0, 1.0], [0.0, 2.0]])  # o exemplo à mão do slide (2 pixels de campo, 1 de estrada)
+    Y = f(X, X, X)
+    assert torch.is_tensor(Y) and Y.shape == (3, 2), f"com 3 tokens de 2 números, a saída tem forma (3, 2), não {tuple(Y.shape)}"
+    esperado = torch.tensor([[1.94, 0.54], [1.85, 0.77], [0.46, 1.72]])
+    assert torch.allclose(Y, esperado, atol=0.01), (f"no exemplo do slide esperava ≈ {esperado.tolist()}, deu "
+                                                    f"{Y.round(decimals=2).tolist()}. Lembre do √d e da softmax em cada linha")
+    g = torch.Generator().manual_seed(0)
+    Q, K, V = (torch.randn(7, 16, generator=g) for _ in range(3))
+    assert torch.allclose(f(Q, K, V), F.scaled_dot_product_attention(Q, K, V), atol=1e-5), \
+        "com 7 tokens de 16 números ao acaso, não confere com F.scaled_dot_product_attention"
+    _ok("atenção correta: o exemplo do slide (1,94; 0,54 …) e igual a F.scaled_dot_product_attention")
+
+
+def patches(f) -> None:
+    import torch
+
+    x = torch.arange(3 * 64 * 48, dtype=torch.float32).reshape(3, 64, 48)
+    t = f(x, 16)
+    assert torch.is_tensor(t) and t.shape == (12, 768), (f"uma imagem 3 × 64 × 48 em patches de 16 dá 4 × 3 = 12 tokens "
+                                                         f"de 3·16·16 = 768 números, não {tuple(t.shape)}")
+    for k, (r, c) in enumerate([(0, 0), (0, 1), (1, 0), (3, 2)]):
+        i = r * 3 + c
+        ref = x[:, 16 * r:16 * r + 16, 16 * c:16 * c + 16].reshape(-1)
+        assert torch.equal(t[i], ref), (f"o token {i} devia ser o patch da linha {r}, coluna {c} (lido linha a linha), "
+                                        "achatado na ordem (canal, linha, coluna)")
+    _ok("patches corretos: uma linha por patch, lidos da esquerda para a direita e de cima para baixo")
+
+
+def ponto_interior(f) -> None:
+    from scipy import ndimage
+
+    m = np.zeros((20, 30), bool)
+    m[4:15, 3:28] = True    # um retângulo
+    m[14:20, 3:6] = True    # com uma perna que toca a borda da imagem
+    x, y = f(m)
+    assert m[int(y), int(x)], f"o ponto ({x}, {y}) está fora da máscara. Lembre: (x, y) = (coluna, linha)"
+    d = ndimage.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
+    assert d[int(y), int(x)] == d.max(), "o ponto devia ser o mais longe da borda (o máximo da transformada de distância)"
+    m2 = np.zeros((10, 10), bool)
+    m2[:, 6:] = True        # encostada na borda da imagem: a borda da imagem também conta como borda
+    x2, y2 = f(m2)
+    assert int(x2) in (7, 8), (f"numa faixa de 4 colunas encostada na borda direita, o ponto mais interior fica no meio "
+                               f"(coluna 7 ou 8), não na coluna {int(x2)}: use np.pad antes da transformada de distância")
+    _ok("ponto interior correto: dentro da máscara e o mais longe da borda")
+
+
+def rotulo_3classes(f) -> None:
+    a = np.zeros((8, 10), bool)
+    a[1:6, 1:5] = True
+    b = np.zeros((8, 10), bool)
+    b[1:6, 5:9] = True     # encostado em a
+    y = np.asarray(f([a, b], (8, 10)))
+    assert y.shape == (8, 10), f"a máscara deve ter a forma pedida (8, 10), não {y.shape}"
+    assert set(np.unique(y)) <= {0, 1, 2}, "só pode haver as classes 0, 1 e 2"
+    assert (y[~(a | b)] == 0).all(), "fora das máscaras é fundo (0)"
+    assert y[3, 2] == 1 and y[3, 6] == 1, "o interior de cada máscara é campo (1)"
+    assert y[1, 1] == 2 and y[3, 4] == 2 and y[3, 5] == 2, "a borda de cada máscara é fronteira (2), também onde as duas se tocam"
+    assert (y == 2).sum() == 28, f"cada retângulo 5 × 4 tem 14 píxeis de borda (28 no total); deu {(y == 2).sum()}"
+    _ok("máscara de 3 classes correta: interior = campo, borda de 1 píxel = fronteira, o resto = fundo")
+
+
+def perda_sam(f) -> None:
+    import torch
+    import torch.nn.functional as F
+
+    g = torch.Generator().manual_seed(0)
+    logits = torch.randn(5, 3, 16, 16, generator=g) * 3
+    alvo = (torch.rand(5, 16, 16, generator=g) > 0.6).float()
+    iou_prev = torch.rand(5, 3, generator=g)
+    a = alvo[:, None].expand_as(logits)
+    bce = F.binary_cross_entropy_with_logits(logits, a, reduction="none").mean((2, 3))
+    p = torch.sigmoid(logits)
+    dice = 1 - (2 * (p * a).sum((2, 3)) + 1) / (p.sum((2, 3)) + a.sum((2, 3)) + 1)
+    tot = bce + dice
+    j = tot.argmin(1)
+    b = logits > 0
+    iou_real = (b & (a > 0.5)).sum((2, 3)) / (b | (a > 0.5)).sum((2, 3)).clamp(min=1)
+    ref = tot[torch.arange(5), j].mean() + F.mse_loss(iou_prev, iou_real)
+    L = f(logits, alvo, iou_prev)
+    assert torch.is_tensor(L) and L.ndim == 0, "a perda deve ser um número só"
+    media = tot.mean() + F.mse_loss(iou_prev, iou_real)
+    assert not _perto(L, media, 1e-5), "das 3 máscaras de cada objeto só conta a de menor perda (não a média das 3)"
+    assert _perto(L, ref, 1e-4), (f"esperava {float(ref):.4f}, deu {float(L):.4f}. É a média, nos objetos, do mínimo "
+                                  "(nas 3 máscaras) de BCE + Dice, mais o erro quadrático médio entre o IoU previsto e o real")
+    _ok(f"perda do SAM correta (neste exemplo, {float(ref):.4f}): a melhor das 3 máscaras + o erro do IoU previsto")
+
+
+def correcao(f) -> None:
+    ref = np.zeros((40, 40), bool)
+    ref[5:35, 5:35] = True
+    falta = ref.copy()
+    falta[5:35, 20:35] = False          # a máscara só pegou a metade esquerda do campo
+    falta[2:5, 5:10] = True             # e invadiu um pouquinho
+    (x, y), r = f(falta, ref)
+    assert r == 1, "o maior erro é a metade do campo que faltou: o clique devia ser positivo (1)"
+    assert ref[int(y), int(x)] and not falta[int(y), int(x)], f"o clique ({x}, {y}) devia cair na parte que faltou"
+    assert 24 <= x <= 30, f"o clique devia ficar no meio da parte que faltou (coluna ~27), não na coluna {x}"
+    invade = ref.copy()
+    invade[5:35, 35:] = True            # a máscara invadiu uma faixa grande à direita
+    (x, y), r = f(invade, ref)
+    assert r == 0, "o maior erro é a faixa invadida: o clique devia ser negativo (0)"
+    assert invade[int(y), int(x)] and not ref[int(y), int(x)], f"o clique ({x}, {y}) devia cair na parte invadida"
+    _ok("correção correta: clique positivo no meio do que faltou, negativo no meio do que invadiu")

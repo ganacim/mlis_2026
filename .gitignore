@@ -1,6 +1,7 @@
 dados/ftw/
 dados/sen1floods11/
 dados/eurosat/
+dados/modelos/
 .venv/
 __pycache__/
 .ipynb_checkpoints/

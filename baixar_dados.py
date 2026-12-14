@@ -1,7 +1,7 @@
 """Baixa os recortes do curso direto das fontes oficiais.
 
 Fields of The World (campos agrícolas, source.coop); com --agua, Sen1Floods11 (água, Google Cloud Storage);
-com --eurosat, EuroSAT RGB (classificação de uso do solo, Dia 3).
+com --eurosat, EuroSAT RGB (classificação de uso do solo, Dia 3); com --sam, os pesos do SAM 2.1 (Meta, Dia 4).
 
 Uso:
     python baixar_dados.py                    # todos os recortes do curso (~2400, ~2,7 GB)
@@ -9,6 +9,7 @@ Uso:
     python baixar_dados.py --limite 5         # só 5 recortes de cada partição, para testar
     python baixar_dados.py --agua --particoes val test   # Sen1Floods11, para o extra do Dia 1 (~180 recortes, ~0,4 GB)
     python baixar_dados.py --eurosat          # EuroSAT RGB, para o Dia 3 (27 000 imagens 64 × 64, ~90 MB)
+    python baixar_dados.py --sam small        # SAM 2.1 small, para o Dia 4 (~185 MB; também tiny ~155 MB, large ~900 MB)
 
 Pode ser interrompido e repetido: os ficheiros que já estão completos não voltam a ser baixados.
 """
@@ -34,6 +35,11 @@ URL_EUROSAT = ("https://huggingface.co/datasets/torchgeo/eurosat/resolve/c877bcd
                "EuroSAT.zip")
 MD5_EUROSAT = "c8fa014336c82ac7804f0398fcb19387"
 DESTINO_EUROSAT = RAIZ / "dados" / "eurosat"
+# SAM 2.1 (Ravi et al., 2024; licença Apache 2.0): os checkpoints oficiais da Meta. MD5 dos arquivos de 29/09/2024.
+URL_SAM = "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_{}.pt"
+MD5_SAM = {"tiny": "6aa6761c9da74fbaa74b4c790a0a2007", "small": "51713b3d1994696d27f35f9c6de6f5ef",
+           "large": "2b30654b6112c42a115563c638d238d9"}
+DESTINO_MODELOS = RAIZ / "dados" / "modelos"
 
 
 def baixar(url: str, destino: Path, tentativas: int = 4) -> None:
@@ -82,6 +88,26 @@ def baixar_eurosat() -> None:
     print("Pronto.")
 
 
+def baixar_sam(tamanhos: list[str]) -> None:
+    import hashlib
+
+    for tam in tamanhos:
+        arq = DESTINO_MODELOS / f"sam2.1_hiera_{tam}.pt"
+        if arq.exists():
+            print(f"O SAM 2.1 {tam} já está em {arq}.")
+            continue
+        print(f"A baixar o SAM 2.1 {tam} para {arq}")
+        baixar(URL_SAM.format(tam), arq)
+        md5 = hashlib.md5()
+        with open(arq, "rb") as f:
+            for pedaco in iter(lambda: f.read(1 << 24), b""):
+                md5.update(pedaco)
+        if md5.hexdigest() != MD5_SAM[tam]:
+            arq.unlink()
+            sys.exit(f"O arquivo do SAM 2.1 {tam} veio corrompido: volta a correr o script.")
+    print("Pronto.")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--particoes", nargs="+", default=["train", "val", "test"], choices=["train", "val", "test"])
@@ -89,9 +115,12 @@ def main() -> None:
     p.add_argument("--fios", type=int, default=8, help="downloads em paralelo")
     p.add_argument("--agua", action="store_true", help="baixar o Sen1Floods11 (água) em vez do FTW")
     p.add_argument("--eurosat", action="store_true", help="baixar o EuroSAT RGB (Dia 3) em vez do FTW")
+    p.add_argument("--sam", nargs="+", choices=list(MD5_SAM), help="baixar os pesos do SAM 2.1 (Dia 4) em vez do FTW")
     args = p.parse_args()
     if args.eurosat:
         return baixar_eurosat()
+    if args.sam:
+        return baixar_sam(args.sam)
 
     lista, destino = (LISTA_AGUA, DESTINO_AGUA) if args.agua else (LISTA, DESTINO)
     with open(lista, newline="") as f:

@@ -39,10 +39,11 @@ python baixar_dados.py --particoes val test   # chega para o Dia 1 (~400 recorte
 python baixar_dados.py                        # tudo (~2400 recortes, ~2,7 GB): preciso a partir do Dia 2
 python baixar_dados.py --agua --particoes val test   # água (Sen1Floods11, ~180 recortes, ~0,4 GB): extra do Dia 1
 python baixar_dados.py --eurosat                     # EuroSAT RGB (27 000 imagens 64 × 64, ~90 MB): Dia 3
+python baixar_dados.py --sam small                   # pesos do SAM 2.1 small (~185 MB): Dia 4
 ```
 
 O script pode ser interrompido e repetido: o que já está baixado não volta a ser baixado.
-Os ficheiros ficam em `dados/ftw/`, `dados/sen1floods11/` e `dados/eurosat/`.
+Os ficheiros ficam em `dados/ftw/`, `dados/sen1floods11/`, `dados/eurosat/` e `dados/modelos/`.
 
 ## 3. Verificar
 
@@ -85,6 +86,26 @@ poucos minutos. Sem GPU, o notebook passa sozinho para uma versão leve (menos r
 
 Com uma GPU, o notebook do Dia 3 treina três redes em cerca de 5 minutos no total. Sem GPU, usa uma versão leve.
 
+## 7. Antes do Dia 4
+
+O Dia 4 usa o **SAM 2.1** (Segment Anything 2.1, da Meta). Com o ambiente ativado e o PyTorch já instalado (secção 4):
+
+```bash
+pip install setuptools wheel
+pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git"
+python baixar_dados.py --sam small
+```
+
+- É preciso o `git` e internet. O `--no-build-isolation` faz o `pip` usar o PyTorch que já tens (sem ele, baixaria
+  outra cópia do PyTorch só para instalar o pacote). Se aparecer um aviso sobre a extensão CUDA do SAM 2 não ter sido
+  compilada, podes ignorar: não é usada aqui. Se a instalação falhar no Windows, tenta
+  `set SAM2_BUILD_CUDA=0` (cmd) ou `$env:SAM2_BUILD_CUDA=0` (PowerShell) antes do `pip install`.
+- **Qual tamanho.** O notebook usa o `small` (46 M parâmetros; ~2,5 GB de memória da GPU para prever, um pouco mais
+  para afinar o decodificador). Numa GPU com pouca memória, o `tiny` (`--sam tiny`, 39 M) serve. Os slides usaram o
+  `large` (`--sam large`, 224 M, ~900 MB a baixar; ~3 GB para prever e ~11 GB para afinar o decodificador).
+- Sem GPU, o SAM também corre no processador, mas devagar (alguns segundos por imagem): o notebook usa sozinho uma
+  versão leve, com menos recortes.
+
 ## Organização
 
 ```
@@ -98,6 +119,7 @@ mlsi/                  a biblioteca do curso
   metricas.py          precisão, sensibilidade, IoU, Dice; avaliar uma regra numa partição; placar; campos encontrados
   treino.py            Dia 2 em diante (PyTorch): Dataset, normalização, laço de treino, curvas, avaliar uma rede;
                        Dia 3: classificar o EuroSAT e treinar/avaliar redes com 3 classes
+  sam.py               Dia 4: o SAM 2.1 (carregar, prompts com pontos e caixas, figuras, afinar o decodificador)
   verificar.py         testes para os exercícios
 notebooks/             um notebook por dia
 ```
@@ -117,6 +139,10 @@ Portugal e África do Sul) só permitem uso não comercial. Aqui são usadas só
 Os recortes de água são do **Sen1Floods11**: D. Bonafilia et al., *Sen1Floods11: a georeferenced dataset to train
 and test deep learning flood algorithms for Sentinel-1*, CVPR Workshops (2020),
 [github.com/cloudtostreet/Sen1Floods11](https://github.com/cloudtostreet/Sen1Floods11), licença CC-BY-4.0.
+
+O **SAM 2.1** é da Meta: N. Ravi et al., *SAM 2: Segment Anything in Images and Videos* (2024), e A. Kirillov et al.,
+*Segment Anything*, ICCV (2023); código e pesos em [github.com/facebookresearch/sam2](https://github.com/facebookresearch/sam2),
+licença Apache 2.0.
 
 As imagens de classificação do Dia 3 são do **EuroSAT**: P. Helber et al., *EuroSAT: A Novel Dataset and Deep Learning
 Benchmark for Land Use and Land Cover Classification*, IEEE JSTARS 12(7) (2019),
