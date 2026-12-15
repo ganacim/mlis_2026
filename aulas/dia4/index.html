@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dia 4 · Modelos de fundação</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../vendor/reveal/reset.css">
+<link rel="stylesheet" href="../vendor/reveal/reveal.css">
+<link rel="stylesheet" href="../tema/mlsi.css">
+<style>
+  /* Componentes do Dia 3 (grades e cadeias de caixas), reaproveitados no Dia 4 */
+  .reveal .grade { display: inline-grid; gap: 3px; font-variant-numeric: tabular-nums; vertical-align: middle; }
+  .reveal .grade span { width: 1.9em; height: 1.9em; display: grid; place-items: center; background: #f1f3f5; border-radius: 3px; font-size: .8em; }
+  .reveal .grade span.a { background: var(--azul-c); color: var(--titulo); font-weight: 650; }
+  .reveal .grade span.b { background: var(--amarelo-c); font-weight: 650; }
+  .reveal .grade span.c { background: var(--verde-c); font-weight: 650; }
+  .reveal .grade span.d { background: var(--magenta-c); color: #8a1d58; font-weight: 650; }
+  .reveal .g4 { grid-template-columns: repeat(4, 1.9em); }
+  .reveal .g2 { grid-template-columns: repeat(2, 1.9em); }
+  .reveal .g3 { grid-template-columns: repeat(3, 1.9em); }
+  .reveal .g5 { grid-template-columns: repeat(5, 1.9em); }
+  .reveal .conta.mini { font-size: .72em; }
+  /* célula onde dois ou mais carimbos se sobrepõem: soma */
+  .reveal .grade span.s { background: #fff; outline: 2.5px solid var(--cinza); outline-offset: -2.5px; font-weight: 750; }
+  /* convolução transposta: cada bloco da saída é carimbado num passo; a célula da entrada que carimba fica marcada */
+  .reveal .grade span.carimbo:not(.visible) { background: #f1f3f5; color: transparent; }
+  .reveal .grade span.marca.current-fragment { outline: 3px solid var(--titulo); outline-offset: 1px; }
+  .reveal .conta .passo { font-size: .55em; color: var(--cinza); min-height: 1.4em; text-align: center; }
+  .reveal .conta { display: flex; align-items: center; gap: .8em; justify-content: center; }
+  .reveal .conta .op { font-size: 1.3em; color: var(--cinza); }
+  .reveal .conta figure figcaption { font-size: .55em; }
+  .reveal .cadeia { display: flex; align-items: stretch; gap: .35em; justify-content: center; font-size: .72em; }
+  .reveal .cadeia .no { background: #f4f9fd; border: 1px solid var(--azul-c); border-radius: 8px; padding: .35em .6em; text-align: center; line-height: 1.3; }
+  .reveal .cadeia .no b { display: block; color: var(--titulo); font-weight: 650; }
+  .reveal .cadeia .no.verde { background: #f1f8f6; border-color: var(--verde-c); }
+  .reveal .cadeia .no.amarelo { background: #fdf8ea; border-color: var(--amarelo-c); }
+  .reveal .cadeia .no.magenta { background: #fbf0f6; border-color: var(--magenta-c); }
+  .reveal .cadeia .seta { align-self: center; color: var(--azul); font-size: 1.2em; }
+  .reveal .grande-num { font-family: var(--r-heading-font); font-size: 2.2em; font-weight: 700; color: var(--titulo); line-height: 1; }
+  .reveal table.tabela tr.destaque td { background: #f1f8f6; font-weight: 650; }
+  .reveal .placar.compacto { gap: .3em; font-size: .74em; }
+</style>
+</head>
+<body>
+
+<button class="botao-ecra" id="botaoEcra" title="Tela cheia (tecla F)" aria-label="Tela cheia">
+  <svg class="entrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  <svg class="sair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+</button>
+<div class="rodape">Machine Learning e Segmentação de Imagens · Dia 4</div>
+
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ TÍTULO -->
+<section class="titulo">
+  <div class="curso">Machine Learning e Segmentação de Imagens · Dia 4</div>
+  <h1>Modelos de fundação: do Transformer ao SAM 2</h1>
+  <div class="autor"><b>Francisco Ganacim</b><br>IMPA, Instituto de Matemática Pura e Aplicada</div>
+  <div class="logos"><img src="../tema/logos/impa.png" alt="IMPA"><span>Minicurso na Universidade de Cabo Verde (Uni-CV)</span><img src="../tema/logos/unicv.svg" alt="Universidade de Cabo Verde (Uni-CV)"></div>
+  <div class="faixa"></div>
+</section>
+
+<!-- ============================================================ ATO 0 -->
+<section>
+  <h2>Onde paramos</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/campos_unet.png" alt="Referência com 78 campos e os campos previstos pelas duas melhores U-Nets do Dia 3, cada um de uma cor" style="max-height:330px"></figure>
+    <div>
+      <div class="caixa laranja"><b>1. Separar os campos</b>
+        <p class="small">A melhor U-Net acha <strong>17%</strong> dos campos da validação (17 de 78 neste recorte). Ela pinta pixels; não desenha objetos.</p></div>
+      <div class="caixa verde fragment"><b>2. O pré-treino</b>
+        <p class="small">Pessoas (COCO): a mesma U-Net vai de <strong>0,42</strong> (do zero) a <strong>0,66</strong> (começando da ImageNet). IoU de pessoa na validação.</p></div>
+    </div>
+  </div>
+  <p class="ponte fragment">Hoje seguimos a segunda ponta até o fim. Ela ajuda a resolver a primeira.</p>
+</section>
+
+<section>
+  <h2>O dia de hoje</h2>
+  <ol class="roteiro">
+    <li>E com poucos exemplos?<span>transfer learning</span></li>
+    <li>Como uma rede vê a imagem inteira?<span>atenção, Transformer</span></li>
+    <li>E numa imagem?<span>ViT</span></li>
+    <li>Como pré-treinar sem rótulos?<span>DINO, MAE</span></li>
+    <li>Um modelo que segmenta qualquer coisa<span>SAM, SAM 2</span></li>
+    <li>E onde ele erra?<span>afinar o SAM</span></li>
+  </ol>
+</section>
+
+<!-- ============================================================ ATO 1 -->
+<section class="divisor">
+  <div class="ato">Ato 1</div>
+  <h2>E com poucos exemplos?</h2>
+</section>
+
+<section>
+  <h2>Um dataset novo: o que reaproveitar da ResNet?</h2>
+  <p class="small">EuroSAT: 10 classes de uso do solo, fotos Sentinel-2 de 64×64. A ResNet34 da ImageNet nunca viu nada assim. Trocamos a camada final (1&#8239;000 → 10 classes) e escolhemos <strong>o que treinar</strong>:</p>
+  <figure><img src="figuras/resnet_partes.png" alt="A ResNet34 em seis partes (conv1, layer1 a layer4, cabeça) e três escolhas: treinar só a cabeça, a cabeça e o layer4, ou tudo" style="max-height:380px"></figure>
+</section>
+
+<section>
+  <h2>O resultado: congelar ou liberar?</h2>
+  <figure><img src="figuras/resnet_resultado.png" alt="Accuracy no teste do EuroSAT: com 10 imagens por classe, do zero 0,61, só a cabeça 0,85, cabeça e layer4 0,88, tudo 0,86, cabeça e depois layer4 0,89; com 100 por classe, 0,85, 0,90, 0,95, 0,96 e 0,94. À direita, as curvas de validação com 10 por classe, com o layer4 liberado na época 100" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Com <strong>10 imagens por classe</strong>: só a cabeça já dá 0,85 (do zero, 0,61). Liberar o layer4 sobe para 0,88; liberar tudo não ajuda (0,86).</li>
+    <li class="fragment">Com <strong>100 por classe</strong>, liberar mais compensa: tudo 0,96. Quanto mais dados, mais camadas vale a pena treinar.</li>
+    <li class="fragment">Receita prática: <strong>primeiro só a cabeça, depois as últimas camadas</strong> com learning rate menor (0,89).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Na U-Net: a ResNet34 vira o codificador</h2>
+  <figure><img src="figuras/unet_resnet.png" alt="A U-Net com o codificador ResNet34 (conv1, layer1 a layer3, o fundo layer4), as pontes e o decodificador novo, da imagem de 8 bandas às 3 classes por pixel" style="max-height:470px"></figure>
+  <p class="small">24,5 milhões de parâmetros: a U-Net de referência do curso. O codificador começa da ImageNet; o decodificador, do zero.</p>
+</section>
+
+<section>
+  <h2>No FTW: o ganho é pequeno</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/poucos_ftw.png" alt="IoU de campo na validação em função do número de recortes de treino, para quatro redes" style="max-height:400px"></figure>
+    <ul class="small">
+      <li>16 recortes: do zero <strong>0,80</strong>, pré-treinada <strong>0,82</strong>. Com 1&#8239;958: 0,87 e 0,87.</li>
+      <li class="fragment">Por que tão menor que no EuroSAT? Cada recorte tem <strong>65&#8239;536 pixels rotulados</strong>: 16 recortes são 1 milhão de exemplos.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Onde o pré-treino pesa</h2>
+  <table class="tabela" style="margin:.3em auto 0;font-size:.78em">
+    <tr><th>IoU na validação, U-Net ResNet34</th><th>do zero</th><th>pré-treinada (ImageNet)</th><th>o que é preciso saber</th></tr>
+    <tr><td>Água (Sen1Floods11, 252 recortes)</td><td>0,82</td><td>0,83</td><td>cor</td></tr>
+    <tr class="fragment"><td>Campos (FTW, 1&#8239;958 recortes)</td><td>0,87</td><td>0,87</td><td>cor e textura</td></tr>
+    <tr class="fragment"><td>Pele (ISIC, 2&#8239;594 imagens)</td><td>0,81</td><td>0,83</td><td>forma</td></tr>
+    <tr class="fragment destaque"><td>Pessoas (COCO, 4&#8239;000 imagens)</td><td>0,42</td><td>0,66</td><td>o que é uma pessoa</td></tr>
+  </table>
+  <p class="small fragment" style="margin-top:.8em">Quanto mais o problema exige <strong>saber o que as coisas são</strong>, mais vale o que a rede aprendeu antes.</p>
+</section>
+
+<section>
+  <h2>Onde o pré-treino pesa: exemplos</h2>
+  <figure><img src="figuras/pretreino_exemplos.png" alt="A U-Net ResNet34 do zero e pré-treinada numa imagem de água, numa de pele e em quatro de pessoas, com o IoU de cada uma" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Água e pele: as duas acertam igual. Pessoas: a pré-treinada pinta <strong>a pessoa inteira</strong> (0,08 → 0,90 no rosto à direita); a do zero, só pedaços de pele.</li>
+    <li class="fragment">Nem sempre: na última foto, as duas erram.</li>
+  </ul>
+  <p class="ponte fragment">Para ir além: pré-treinar em muito mais imagens. Dois obstáculos: a convolução só vê uma janela, e os rótulos custam caro.</p>
+  <div class="cita">U-Nets do Dia 3; IoU de cada imagem da validação; pessoas: a criança do Dia 3 e 3 fotos sorteadas</div>
+</section>
+
+<!-- ============================================================ ATO 2 -->
+<section class="divisor">
+  <div class="ato">Ato 2</div>
+  <h2>Como uma rede vê a imagem inteira?</h2>
+</section>
+
+<section>
+  <h2>O limite da convolução</h2>
+  <figure><img src="figuras/atencao_patch.png" alt="À esquerda, a janela 3×3 de uma convolução em volta de um patch da cabeça do cão; à direita, a atenção do mesmo patch espalhada pelo corpo, pela cauda e pelas patas do cão" style="max-height:380px"></figure>
+  <ul class="small">
+    <li>Na convolução, cada pixel só vê a sua janela, e os <strong>pesos são os mesmos</strong> em qualquer lugar e para qualquer imagem.</li>
+    <li class="fragment">Na <strong>atenção</strong>, cada pedaço da imagem escolhe <strong>para onde olhar</strong>, a partir do conteúdo. Aqui, um pedaço da cabeça olha para o corpo, a cauda e as patas: o resto do cão.</li>
+  </ul>
+  <div class="cita">À direita: um Transformer de visão (Ato 3) pré-treinado, última camada; patches de 8×8 px numa imagem de 224×224 (COCO val2017)</div>
+</section>
+
+<section>
+  <h2>A ideia: olhar para os pixels parecidos</h2>
+  <figure><img src="figuras/atencao_motivacao.png" alt="O recorte com a janela fixa da convolução; os pesos de um pixel de campo, altos nos outros campos verdes; os pesos de um pixel de estrada, altos nas estradas" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Cada pixel compara-se com <strong>todos</strong> os outros e dá peso maior aos <strong>parecidos</strong>, estejam onde estiverem.</li>
+    <li class="fragment">A saída do pixel é a <strong>média ponderada</strong> dos outros: um campo junta informação de outros campos; a estrada, de outras estradas.</li>
+  </ul>
+  <div class="cita">Semelhança: a distância entre as cores da vizinhança 3×3 de cada pixel; pesos = softmax de −distância², somando 1 sobre os 65&#8239;536 pixels</div>
+</section>
+
+<section>
+  <h2>Pergunta, chave e valor</h2>
+  <div class="cols meio">
+    <div>
+      <p class="small">Cada token (um pixel, um pedaço, uma palavra: um vetor $x_i$) produz três vetores, com matrizes aprendidas:</p>
+      <ul class="small">
+        <li><strong>pergunta</strong> (query) $q_i$: o que eu procuro?</li>
+        <li><strong>chave</strong> (key) $k_j$: o que eu ofereço?</li>
+        <li><strong>valor</strong> (value) $v_j$: o que eu entrego</li>
+      </ul>
+      <p class="small fragment">Semelhança entre $i$ e $j$: o produto interno $q_i \cdot k_j$ (grande quando apontam para o mesmo lado).</p>
+      <p class="small fragment">Saída de $i$: a <strong>média dos valores</strong>, com pesos que somam 1.</p>
+    </div>
+    <div class="caixa verde fragment"><b>Para o token $i$</b>
+      <p>$a_{ij} = \dfrac{e^{\,q_i\cdot k_j/\sqrt{d}}}{\sum_{l} e^{\,q_i\cdot k_l/\sqrt{d}}}$</p>
+      <p>$y_i = \sum_j a_{ij}\, v_j$</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>As contas, em matrizes</h2>
+  <figure><img src="figuras/atencao_matrizes.png" style="max-height:340px" alt="As formas das matrizes: X vezes W_Q, W_K, W_V dá Q, K, V; a matriz A de N por N; Y = AV; e a mesma A desenhada como um grafo em que cada token se liga a todos" style="max-height:300px"></figure>
+  <div class="conta" style="font-size:.82em">
+    <div>$Q = XW_Q,\ K = XW_K,\ V = XW_V$</div>
+    <div class="op">→</div>
+    <div class="fragment">$A = \text{softmax}\!\left(\dfrac{QK^\top}{\sqrt{d}}\right)$ <span class="small">($N\times N$, softmax em cada linha)</span></div>
+    <div class="op fragment">→</div>
+    <div class="fragment">$Y = AV$</div>
+  </div>
+  <p class="small fragment" style="margin-top:.4em">Só álgebra linear. O que se aprende: $W_Q, W_K, W_V$ ($d\times d$), que <strong>não dependem de $N$</strong>: a mesma conta para 3 ou 3&#8239;000 tokens.</p>
+</section>
+
+<section>
+  <h2>Autoatenção</h2>
+  <figure><img src="figuras/autoatencao.png" alt="Autoatenção: Q, K e V saem da mesma sequência X. Atenção cruzada: Q sai de uma sequência (os tokens do prompt) e K, V de outra (a imagem)" style="max-height:390px"></figure>
+  <ul class="small">
+    <li><strong>Autoatenção</strong> (self-attention): $Q$, $K$ e $V$ saem da <strong>mesma</strong> sequência. Os tokens conversam entre si.</li>
+    <li class="fragment"><strong>Atenção cruzada</strong>: as perguntas vêm de uma sequência, as chaves e os valores de outra. Volta no decodificador do SAM.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Um exemplo à mão: 3 pixels</h2>
+  <p class="small">Dois pixels de campo e um de estrada, resumidos em vetores com $d = 2$ (números escolhidos para a conta). Para simplificar, $W_Q = W_K = W_V = I$, então $Q = K = V = X$.</p>
+  <figure><img src="figuras/exemplo_pixels.png" alt="O recorte com dois pixels de campo e um de estrada, os seus vetores e a matriz de pesos de atenção" style="max-height:280px"></figure>
+  <div class="conta" style="font-size:.8em;margin-top:.2em">
+    <div class="fragment">$\dfrac{QK^\top}{\sqrt 2} = \dfrac{1}{\sqrt 2}\begin{pmatrix} 4 & 4 & 0 \\ 4 & 5 & 2 \\ 0 & 2 & 4 \end{pmatrix}$</div>
+    <div class="op fragment">→</div>
+    <div class="fragment">$A$ = softmax de cada linha (à direita na figura)</div>
+    <div class="op fragment">→</div>
+    <div class="fragment">$Y = AV \approx \begin{pmatrix} 1{,}94 & 0{,}54 \\ 1{,}85 & 0{,}77 \\ 0{,}46 & 1{,}72 \end{pmatrix}$</div>
+  </div>
+  <p class="small fragment">Cada campo olha quase só para os campos; a estrada, sobretudo para si mesma. A saída de cada pixel é uma <strong>média do que é parecido com ele</strong>.</p>
+</section>
+
+<section>
+  <h2>Por que dividir por $\sqrt{d}$?</h2>
+  <div>
+    <ul class="small">
+      <li>Se $q$ e $k$ têm $d$ entradas independentes, de média 0 e variância 1, o produto interno $q\cdot k$ tem <strong>variância $d$</strong>.</li>
+      <li class="fragment">Com $d = 64$, as notas ficam da ordem de ±8: a softmax vira quase "tudo ou nada" (um peso 1, o resto 0) e o gradiente quase some.</li>
+      <li class="fragment">Dividir por $\sqrt d$ volta a variância para 1.</li>
+    </ul>
+  </div>
+  <figure class="fragment"><img src="figuras/softmax_escala.png" alt="Pesos da softmax para 8 chaves ao acaso com d = 64: sem dividir, um peso 1 e os outros 0; dividindo por raiz de d, pesos espalhados" style="max-height:250px"></figure>
+</section>
+
+<section>
+  <h2>Atenção pixel a pixel: uma rede pequena</h2>
+  <figure><img src="figuras/rede_atencao_pixel.png" alt="A rede: foto 256×256, convoluções congeladas da ResNet34 até 32×32 pixels de 128 números, dois blocos de autoatenção entre os 1 024 pixels, convolução 3×3 e média global, 9 classes de animais" style="max-height:170px"></figure>
+  <div class="cols" style="grid-template-columns:1fr 1fr;gap:24px">
+    <div>
+      <p class="small">9 classes de animais do COCO (gato, cão, cavalo, …): 604 fotos de treino. Accuracy na validação (259 fotos), média de 3 treinos:</p>
+      <div class="placar fragment" style="font-size:.7em">
+        <div class="linha"><span class="nome">sem nada no meio</span><span class="pista"><span class="barra" style="--v:.555"></span></span><span class="v">55%</span></div>
+        <div class="linha"><span class="nome">2 convoluções 3×3</span><span class="pista"><span class="barra" style="--v:.602"></span></span><span class="v">60%</span></div>
+        <div class="linha meta"><span class="nome">2 blocos de atenção</span><span class="pista"><span class="barra" style="--v:.642"></span></span><span class="v">64%</span></div>
+      </div>
+    </div>
+    <div class="caixa laranja fragment"><b>Funciona, mas é caro</b>
+      <ul class="small">
+        <li>32×32 = 1&#8239;024 pixels: $A$ tem 1&#8239;024² ≈ <strong>1 milhão</strong> de pesos por cabeça.</li>
+        <li>Na foto inteira, 256×256 = 65&#8239;536 pixels: 65&#8239;536² ≈ <strong>4,3 bilhões</strong> por cabeça (17 GB em float32, para uma imagem).</li>
+        <li>Por isso as convoluções reduzem a imagem antes.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Com e sem atenção, classe por classe</h2>
+  <figure><img src="figuras/atencao_pixel_barras.png" alt="Accuracy na validação das três redes (2 blocos de atenção, 2 convoluções, nada no meio), no total e em cada uma das 9 classes, ordenadas pelo ganho da atenção sobre as convoluções" style="max-height:400px"></figure>
+  <ul class="small">
+    <li>Accuracy na validação, média de 3 treinos. A atenção ganha em 6 das 9 classes, e mais nos animais que se confundem: <strong>ovelha</strong>, <strong>vaca</strong>, <strong>cão</strong>.</li>
+    <li class="fragment">Zebra: as listras bastam a qualquer rede. Cavalo e elefante: as convoluções ganham (são poucas fotos: 1 foto = 2 a 4 pontos).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Para onde os pixels olham?</h2>
+  <div class="cols meio" style="grid-template-columns:1.9fr 1fr;gap:20px">
+    <figure><img src="figuras/atencao_pixel_mapas.png" alt="Três fotos da validação (cão, zebra, ovelha): a atenção somada de todos os pixels do animal, a de todos os pixels do fundo, e onde cobrir a foto derruba a probabilidade da classe" style="max-height:560px"></figure>
+    <ul class="small">
+      <li>Somando a atenção de <strong>todos</strong> os pixels do animal: ele ocupa 20% da foto e recebe <strong>35%</strong> da atenção (média na validação).</li>
+      <li class="fragment">Os pixels do <strong>fundo</strong> também olham para o animal (37%): é lá que está a informação.</li>
+      <li class="fragment">Última coluna: cobrir a cabeça do cão derruba a classe; cobrir a maior parte do fundo, não.</li>
+      <li class="fragment">Sem atenção, a mesma foto dá "cão" com <strong>34%</strong> (convoluções) ou <strong>23%</strong> (nada no meio), contra 78%.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>O Transformer: uma sequência entra, outra sai</h2>
+  <figure><img src="figuras/transformer.png" alt="N tokens entram numa pilha de blocos Transformer e saem N tokens novos; dentro do bloco: LayerNorm, atenção com várias cabeças, atalho, LayerNorm, MLP, atalho" style="max-height:400px"></figure>
+  <ul class="small">
+    <li class="fragment">Entram $N$ tokens, saem $N$ tokens <strong>do mesmo tamanho</strong>: dá para empilhar 12, 24, 36 blocos.</li>
+    <li class="fragment"><strong>Várias cabeças</strong>: $h$ atenções em paralelo, cada uma com as suas $W_Q, W_K, W_V$; os <strong>atalhos</strong> são os da ResNet.</li>
+  </ul>
+  <div class="cita">Vaswani et al. (2017), Attention is all you need: o Transformer, criado para tradução de texto</div>
+</section>
+
+<section>
+  <h2>Em texto: a frase é a sequência</h2>
+  <figure><img src="figuras/texto.png" alt="A frase 'Os agricultores irrigam os campos com' cortada em 8 tokens, um Transformer de 36 blocos e a probabilidade do token seguinte: água 0,57" style="max-height:380px"></figure>
+  <ul class="small">
+    <li>Cada token é um pedaço de palavra, com um vetor aprendido. O modelo prevê <strong>o token seguinte</strong>: aqui, "água" com probabilidade 0,57.</li>
+    <li class="fragment">Treino: trilhões de tokens de texto, <strong>sem rótulo</strong>: a própria frase é a resposta. Guardem esta ideia.</li>
+  </ul>
+  <div class="cita">Qwen3-8B-Base (8 bilhões de parâmetros, 36 blocos); probabilidades calculadas no modelo</div>
+</section>
+
+<section>
+  <h2>Onde está cada token? A posição</h2>
+  <figure><img src="figuras/posicao.png" alt="O cão e os seus 196 patches embaralhados; e os vetores de posição aprendidos do ViT-B/16: cada posição parece-se com as da mesma linha e da mesma coluna" style="max-height:340px"></figure>
+  <ul class="small">
+    <li>A atenção trata os tokens como um <strong>conjunto</strong>: embaralhar a entrada só embaralha a saída. Para ela, as duas imagens são iguais.</li>
+    <li class="fragment">Solução: somar a cada token um <strong>vetor de posição</strong> (aprendido). Depois do treino, posições vizinhas têm vetores parecidos.</li>
+  </ul>
+  <p class="ponte fragment">Com 32×32 tokens a atenção cabe. E numa imagem inteira? Qual é o token de uma imagem?</p>
+</section>
+
+<!-- ============================================================ ATO 3 -->
+<section class="divisor">
+  <div class="ato">Ato 3</div>
+  <h2>E numa imagem? O Vision Transformer (ViT)</h2>
+</section>
+
+<section>
+  <h2>Uma imagem vale 16×16 palavras</h2>
+  <figure><img src="figuras/vit_patches.png" alt="O recorte da aula dividido numa grade de 16 por 16 patches, com cinco patches destacados e ampliados" style="max-height:360px"></figure>
+  <ul class="small">
+    <li>Cortar em <strong>patches</strong> de 16×16 px; cada patch, achatado (768 números), é multiplicado por uma matriz aprendida: um token. Mais o vetor da posição.</li>
+    <li class="fragment">224×224 → <strong>196 tokens</strong>: a matriz $A$ tem 38&#8239;416 entradas. Pixel a pixel seriam 2,5 bilhões.</li>
+  </ul>
+  <div class="cita">Dosovitskiy et al. (2021), An image is worth 16x16 words: Transformers for image recognition at scale</div>
+</section>
+
+<section>
+  <h2>O ViT inteiro</h2>
+  <figure><img src="figuras/vit_diagrama.png" alt="O cão cortado em 14×14 patches; os tokens com a posição e um token de classe entram em 12 blocos Transformer; o token de classe sai para a camada linear; previsão: American Staffordshire terrier 0,50" style="max-height:440px"></figure>
+  <ul class="small">
+    <li>O <strong>token de classe</strong> (cls) é um vetor aprendido, sem imagem nenhuma. Pela atenção, junta o que precisa de todos os patches; no fim, é ele que classifica.</li>
+    <li class="fragment">ViT-B/16: <strong>86 milhões</strong> de parâmetros (a ResNet34 tem 21 milhões). Desde a primeira camada, qualquer patch olha para qualquer outro.</li>
+  </ul>
+  <div class="cita" style="bottom:auto;top:96px;right:30px;font-size:.42em">google/vit-base-patch16-224 (treinado com rótulos na ImageNet); as 3 classes mais prováveis para o cão do Dia 1</div>
+</section>
+
+<section>
+  <h2>O cão em detalhe: o que cada camada olha</h2>
+  <figure><img src="figuras/vit_camadas.png" alt="Para onde o token de classe olha nas camadas 1, 4, 8 e 12 de um ViT-S/8: espalhado no início, no cão no fim" style="max-height:230px"></figure>
+  <figure class="fragment"><img src="figuras/dino_cabecas.png" alt="As 6 cabeças da última camada: cabeça, fundo, corpo, orelha, cauda, patas" style="max-height:190px"></figure>
+  <p class="small fragment">Nas primeiras camadas, a atenção espalha-se; nas últimas, concentra-se no cão. E cada <strong>cabeça</strong> especializa-se numa parte.</p>
+  <div class="cita">ViT-S/8 (6 cabeças, patches de 8×8: 28×28 = 784 tokens + cls), pré-treinado sem rótulos (como: Ato 4); atenção do token de classe</div>
+</section>
+
+<section>
+  <h2>Para onde o token de classe olha?</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/atencao_coco_vit.png" alt="Cão e zebra do COCO: máscara de referência, Grad-CAM da ResNet34 e atenção do token de classe de um ViT treinado com rótulos, com o IoU de cada um" style="max-height:470px"></figure>
+    <div>
+      <table class="tabela" style="font-size:.6em">
+        <tr><th>IoU com a máscara<br>(COCO val2017)</th><th>Grad-CAM<br>ResNet34</th><th>ViT com<br>rótulos</th></tr>
+        <tr><td>cão (177)</td><td>0,34</td><td>0,20</td></tr>
+        <tr><td>gato (184)</td><td>0,44</td><td>0,13</td></tr>
+        <tr><td>zebra (85)</td><td>0,51</td><td>0,16</td></tr>
+        <tr><td>elefante (89)</td><td>0,51</td><td>0,20</td></tr>
+        <tr><td>urso (49)</td><td>0,48</td><td>0,16</td></tr>
+      </table>
+      <p class="small fragment" style="margin-top:.6em">O ViT treinado com rótulos olha para <strong>patches espalhados</strong>, inclusive no fundo.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>O preço do ViT: dados</h2>
+  <ul class="small">
+    <li>A convolução já "sabe" duas coisas: os vizinhos importam, e o mesmo padrão vale em qualquer lugar. O ViT tem de <strong>aprender</strong> isso.</li>
+    <li class="fragment">Treinado só na ImageNet (1,2 milhão de fotos), o ViT fica atrás das ResNets. Com <strong>300 milhões</strong> de fotos (JFT-300M), passa à frente.</li>
+    <li class="fragment">Rotular 300 milhões de fotos à mão? Inviável para quase todos.</li>
+  </ul>
+  <p class="ponte fragment">Como pré-treinar um ViT só com imagens, sem rótulos, como os modelos de texto?</p>
+</section>
+
+<!-- ============================================================ ATO 4 -->
+<section class="divisor">
+  <div class="ato">Ato 4</div>
+  <h2>Como pré-treinar sem rótulos? DINO e MAE</h2>
+</section>
+
+<section>
+  <h2>DINO: dois recortes, a mesma resposta</h2>
+  <figure><img src="figuras/dino_diagrama.png" alt="Uma foto do cão, dois recortes dela, cada um num ViT (professor e aluno), e a regra: as duas respostas devem concordar. Semelhança do token de classe entre os recortes 0,91, entre um recorte e um gato 0,13" style="max-height:420px"></figure>
+  <ul class="small">
+    <li>Dois recortes da mesma foto mostram <strong>o mesmo objeto</strong>: a rede tem de dar a mesma resposta para os dois. Nenhum rótulo.</li>
+    <li class="fragment">Para isso, ela precisa reconhecer o cão em qualquer pedaço: aprende <strong>o que é o objeto</strong>.</li>
+  </ul>
+  <div class="cita">Caron et al. (2021), Emerging properties in self-supervised vision transformers (DINO); semelhança: cosseno do token de classe do DINO ViT-S/8</div>
+</section>
+
+<section>
+  <h2>O que o DINO aprendeu sem rótulos</h2>
+  <div class="cols" style="grid-template-columns:2.35fr 1fr;gap:14px;align-items:center">
+    <figure><img src="figuras/atencao_coco.png" alt="Cão e zebra do COCO: máscara de referência, Grad-CAM da ResNet34, atenção do ViT com rótulos e do DINO, com o IoU de cada um" style="max-height:540px"></figure>
+    <div class="fragment">
+    <table class="tabela" style="font-size:.55em">
+      <tr><th>IoU</th><th>Grad-CAM</th><th>ViT</th><th>DINO</th></tr>
+      <tr><td>cão</td><td>0,34</td><td>0,20</td><td><strong>0,36</strong></td></tr>
+      <tr><td>gato</td><td>0,44</td><td>0,13</td><td><strong>0,39</strong></td></tr>
+      <tr><td>zebra</td><td>0,51</td><td>0,16</td><td><strong>0,44</strong></td></tr>
+      <tr><td>elefante</td><td>0,51</td><td>0,20</td><td><strong>0,43</strong></td></tr>
+      <tr><td>urso</td><td>0,48</td><td>0,16</td><td><strong>0,40</strong></td></tr>
+    </table>
+    <p style="font-size:.45em;margin-top:.4em;color:#666;line-height:1.35">IoU agregado com as máscaras do COCO val2017. Grad-CAM: ResNet34, usa a classe; ViT: treinado com rótulos; DINO: <strong>sem rótulos</strong>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>O DINO em cenas complexas</h2>
+  <figure><img src="figuras/dino_cenas.png" alt="Quatro fotos do COCO com várias coisas (rua com cavalo, cão e gatos na cama, escritório, rua com búfalos) e o recorte da aula: a atenção do token de classe do DINO e as features dos patches com as 3 primeiras componentes do PCA como cores" style="max-height:500px"></figure>
+  <ul class="small">
+    <li>Sem rótulos: a atenção cai nos <strong>objetos</strong>, e as features dão uma cor a cada coisa da cena.</li>
+  </ul>
+  <div class="cita">facebook/dino-vits8 (pré-treinado sem rótulos na ImageNet), fotos do COCO val2017 em 448×448 (3&#8239;136 patches de 8×8)</div>
+</section>
+
+<section>
+  <h2>MAE: esconder 75% e pedir de volta</h2>
+  <figure><img src="figuras/mae_diagrama.png" alt="O MAE como dois Transformers ligados: os 49 patches visíveis entram no codificador ViT-B de 12 blocos; os 49 tokens codificados, mais 147 tokens vazios nos lugares escondidos, entram no decodificador de 8 blocos, que devolve um patch de pixels por token; a perda só conta os escondidos" style="max-height:440px"></figure>
+  <ul class="small">
+    <li class="fragment">A própria imagem é a resposta (como a palavra seguinte no texto). <strong>Dia 3:</strong> o autoencoder copiava a entrada; aqui não há o que copiar.</li>
+    <li class="fragment">O codificador só vê 25% dos tokens: o pré-treino fica <strong>3× mais rápido</strong>.</li>
+  </ul>
+  <div class="cita">He et al. (2022), Masked autoencoders are scalable vision learners (MAE); figura: facebook/vit-mae-base</div>
+</section>
+
+<section>
+  <h2>O que o MAE reconstrói</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/mae.png" alt="Recorte da aula e cão do Dia 1: original, os 25% de patches que o codificador vê e a reconstrução dos 75% escondidos" style="max-height:440px"></figure>
+    <ul class="small">
+      <li>O cão volta borrado, mas <strong>inteiro</strong>: cabeça, patas, cauda.</li>
+      <li class="fragment">No recorte, as estradas voltam; as <strong>divisas finas entre os campos somem</strong>.</li>
+      <li class="fragment">Erro quadrático nos escondidos: 0,11 no cão, 0,27 no recorte.</li>
+    </ul>
+  </div>
+  <div class="cita">facebook/vit-mae-base, pré-treinado na ImageNet sem rótulos; 75% escondidos (sorteio fixo); erro nos pixels normalizados</div>
+</section>
+
+<section>
+  <h2>O MAE em cenas complexas</h2>
+  <figure><img src="figuras/mae_cenas.png" alt="Quatro fotos do COCO com várias coisas: original, os 25% de patches que o codificador vê e a reconstrução dos 75% escondidos" style="max-height:540px"></figure>
+  <div class="cita" style="bottom:auto;top:160px;right:30px;width:200px;font-size:.45em">facebook/vit-mae-base; 75% escondidos (sorteio fixo); erro quadrático nos patches escondidos, pixels normalizados</div>
+</section>
+
+<section>
+  <h2>Depois do MAE: o codificador serve para tudo</h2>
+  <figure><img src="figuras/mae_pca.png" alt="As features do codificador do MAE no cão e no recorte, com as 3 primeiras componentes principais como cores: no cão, o animal, a areia e o mar separados" style="max-height:215px"></figure>
+  <div class="cadeia fragment" style="margin:.5em 0 .4em">
+    <div class="no"><b>codificador do MAE</b>sem rótulos</div><div class="seta">→</div>
+    <div class="no verde"><b>+ camada linear</b>classificar: 83,6%<br>(ImageNet)</div>
+    <div class="no verde"><b>+ decodificador</b>segmentar: mIoU 48,1<br>(ADE20K)</div>
+    <div class="no verde"><b>+ cabeça de detecção</b>caixas: AP 50,3<br>(COCO)</div>
+    <div class="no amarelo"><b>+ prompt e decodificador</b>segmentar qualquer objeto: <strong>o SAM</strong></div>
+  </div>
+  <p class="small fragment">Um codificador pré-treinado em muitos dados, que serve de base para muitas tarefas, é um <strong>modelo de fundação</strong>.</p>
+  <div class="cita" style="bottom:auto;top:600px">PCA: facebook/vit-mae-base · números: He et al. (2022), ViT-B</div>
+</section>
+
+<section>
+  <h2>Tarefa 1: classificar a foto</h2>
+  <figure><img src="figuras/tarefa_classificacao.png" alt="As 4 fotos complexas e as 3 classes mais prováveis da ImageNet para cada uma: chapéu de caubói 0,39; rhodesian ridgeback 0,74; mouse 0,29; búfalo-d'água 0,57" style="max-height:470px"></figure>
+  <ul class="small">
+    <li>Um rótulo para a <strong>foto inteira</strong>, entre 1&#8239;000 classes. Numa cena com muitas coisas, ela escolhe uma (o chapéu, não o cavalo).</li>
+  </ul>
+  <div class="cita">google/vit-base-patch16-224 (ViT-B/16 afinado na ImageNet); probabilidade do softmax</div>
+</section>
+
+<section>
+  <h2>Tarefa 2: uma classe para cada pixel</h2>
+  <figure><img src="figuras/tarefa_segmentacao.png" alt="As 4 fotos com a segmentação semântica do ADE20K por cima: rua, carro, animal, pessoa, árvore, prédio, cama, cortina, computador, escrivaninha, van" style="max-height:370px"></figure>
+  <ul class="small">
+    <li>Segmentação semântica: o que a U-Net faz no FTW, mas com <strong>150 classes</strong> (rua, prédio, árvore, pessoa, cama…).</li>
+    <li class="fragment">Só conhece as classes do treino: o ADE20K não tem "cão", e os cães viram <strong>brinquedo</strong>. Os búfalos, <strong>animal</strong>.</li>
+  </ul>
+  <div class="cita">microsoft/beit-base-finetuned-ade-640-640 (BEiT: pré-treinado escondendo patches, como o MAE; afinado no ADE20K)</div>
+</section>
+
+<section>
+  <h2>Tarefa 3: achar cada objeto (detecção)</h2>
+  <figure><img src="figuras/tarefa_deteccao.png" alt="As 4 fotos com caixas e nomes: carros, cavalo, pessoas, caminhões; cães, gato, livro; telas, teclados, notebook, garrafas, mouse; vacas, pessoas, ônibus, carros, bicicleta" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Uma <strong>caixa e um nome</strong> para cada objeto, 80 classes do COCO: separa os 2 cães, as 2 telas, os 6 búfalos (que ele chama de vacas: não há búfalo no COCO).</li>
+    <li class="fragment">Mas a caixa não é o contorno. E o SAM? Segmenta <strong>qualquer</strong> objeto, sem lista de classes: basta apontar.</li>
+  </ul>
+  <p class="ponte fragment">Falta ensinar o codificador a desenhar a máscara de qualquer objeto.</p>
+  <div class="cita" style="bottom:auto;top:540px">hustvl/yolos-base (YOLOS: um ViT com cabeça de detecção, treinado no COCO); caixas com probabilidade ≥ 0,9</div>
+</section>
+
+<!-- ============================================================ ATO 5 -->
+<section class="divisor">
+  <div class="ato">Ato 5</div>
+  <h2>Um modelo que segmenta qualquer coisa: SAM e SAM 2</h2>
+</section>
+
+<section>
+  <h2>Uma tarefa nova: segmentar a partir de um prompt</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/coco_semantica_instancia.png" alt="Foto do COCO com a segmentação semântica (uma cor por classe) e a de instância (uma cor por objeto)" style="max-height:330px"></figure>
+    <ul class="small">
+      <li><strong>Semântica:</strong> uma classe por pixel (o que fizemos até ontem).</li>
+      <li class="fragment"><strong>Instância:</strong> uma máscara por objeto. É o que precisamos para separar os campos.</li>
+      <li class="fragment"><strong>Por prompt:</strong> "dado este ponto (ou esta caixa), devolva a máscara do objeto".</li>
+      <li class="fragment">O SAM <strong>não sabe o nome</strong> do que segmenta. Sabe o que é "um objeto".</li>
+    </ul>
+  </div>
+  <div class="cita">Kirillov et al. (2023), Segment Anything (SAM) · foto: COCO val2017 (Lin et al., 2014)</div>
+</section>
+
+<section>
+  <h2>O SAM em três peças</h2>
+  <figure><img src="figuras/sam_arquitetura.png" alt="A imagem passa uma vez pelo codificador e vira features de 64×64×256; o clique passa pelo codificador de prompt; o decodificador junta os dois e devolve 3 máscaras com o IoU previsto" style="max-height:390px"></figure>
+  <ul class="small">
+    <li class="fragment">O <strong>codificador</strong> é o ViT dos Atos 3 e 4, pré-treinado com MAE: a parte cara, roda <strong>uma vez</strong> por imagem.</li>
+    <li class="fragment">Clicou de novo? Só o <strong>decodificador</strong> roda outra vez (milissegundos): dá para usar o SAM interativamente.</li>
+  </ul>
+  <div class="cita">SAM 2.1 large no recorte de teste spain/g4_00011_11, com o clique do Dia 1; features: as 3 primeiras componentes principais como cores</div>
+</section>
+
+<section>
+  <h2>As duas peças pequenas por dentro</h2>
+  <figure><img src="figuras/sam_pecas.png" alt="À esquerda, o codificador de prompt: a posição do clique vira senos e cossenos, soma-se um vetor aprendido do tipo, e sai um token de 256 números. À direita, o decodificador: os tokens do prompt e 6 tokens aprendidos entram com as features da imagem num Transformer de duas vias de 2 blocos; os tokens de máscara passam por um MLP e o produto escalar com as features ampliadas dá a máscara; os tokens de IoU e de objeto dão o IoU previsto" style="max-height:530px"></figure>
+  <div class="cita">SAM 2.1 large; parâmetros contados no checkpoint. Nada de novo: vetores aprendidos, atenção, MLP, convolução transposta</div>
+</section>
+
+<section>
+  <h2>O prompt: pontos e caixas</h2>
+  <figure><img src="figuras/sam_prompts.png" alt="Um campo do recorte: com um clique o SAM invade o campo vizinho (IoU 0,38); com um clique negativo no vizinho, 0,52; com a caixa, 0,60" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Um clique <strong>positivo</strong> (★) diz "isto é o objeto"; um <strong>negativo</strong> (✖) diz "isto não". Uma caixa diz <strong>onde e de que tamanho</strong>.</li>
+    <li class="fragment">Cada ponto vira um token: a sua posição + um vetor aprendido para o tipo (positivo, negativo, canto da caixa).</li>
+  </ul>
+  <div class="cita">SAM 2.1 large, recorte de teste spain/g4_00011_11; tracejado branco: o campo da referência</div>
+</section>
+
+<section>
+  <h2>O decodificador: atenção nos dois sentidos</h2>
+  <figure><img src="figuras/sam_decodificador.png" alt="Os tokens do clique e de saída trocam informação com as 4 096 features da imagem por atenção cruzada nos dois sentidos; a imagem é ampliada para 256×256 e o logit de cada pixel é o produto interno com o token de saída" style="max-height:430px"></figure>
+  <ul class="small">
+    <li class="fragment">É a <strong>atenção cruzada</strong> do Ato 2, nos dois sentidos: os tokens perguntam à imagem, a imagem pergunta aos tokens.</li>
+    <li class="fragment">Máscara = produto interno do token de saída com cada pixel → sigmoide → limiar (Dia 2).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Um clique, três respostas</h2>
+  <figure><img src="figuras/sam_3mascaras.png" alt="O recorte da aula com um clique num campo e as três máscaras do SAM 2.1, com o IoU previsto de cada uma" style="max-height:300px"></figure>
+  <ul class="small">
+    <li>Um clique num campo pode querer dizer o campo, o campo e o vizinho, ou todos os campos desta cor. O SAM devolve <strong>3 máscaras</strong>, do menor ao maior objeto.</li>
+    <li class="fragment">E uma estimativa do <strong>próprio IoU</strong> de cada uma: ficamos com a de maior IoU previsto. Aqui acertou (a menor, 0,91).</li>
+  </ul>
+  <div class="cita">SAM 2.1 large, recorte de teste spain/g4_00011_11 (FTW), RGB da janela B; o clique da abertura do Dia 1</div>
+</section>
+
+<section>
+  <h2>Como o SAM foi treinado</h2>
+  <ul class="small">
+    <li><strong>Perda:</strong> focal + <strong>Dice</strong> (a do Dia 3) na máscara; das 3 máscaras, só a de <strong>menor perda</strong> conta (assim cada uma se especializa num tamanho); e o erro quadrático do <strong>IoU previsto</strong>.</li>
+    <li class="fragment"><strong>Cliques simulados:</strong> um clique ou uma caixa; depois, um clique novo <strong>no meio do maior erro</strong> (positivo se faltou, negativo se invadiu), com a máscara anterior como entrada. 11 rodadas, como um anotador faria:</li>
+  </ul>
+  <figure class="fragment"><img src="figuras/sam_correcao.png" alt="Um campo do recorte e três rodadas de cliques simulados: IoU 0,37, 0,51, 0,51" style="max-height:260px"></figure>
+</section>
+
+<section>
+  <h2>O motor de dados: o modelo ajuda a fazer os dados</h2>
+  <figure><img src="figuras/motor_dados.png" alt="As 3 fases no recorte: o anotador clica e o SAM desenha; o SAM marca sozinho as máscaras de que tem certeza e o anotador completa; uma grade de cliques sem ninguém" style="max-height:370px"></figure>
+  <ul class="small">
+    <li class="fragment">A cada fase, o SAM é retreinado com os dados novos. Resultado: <strong>SA-1B</strong>, 11 milhões de imagens e 1,1 bilhão de máscaras, 99% feitas na fase 3.</li>
+    <li class="fragment">É a <strong>anotação assistida</strong>: serve para anotar os nossos campos.</li>
+  </ul>
+  <div class="cita">As 3 fases do artigo do SAM, imitadas no recorte com o SAM 2.1; os cliques do "anotador" vêm da referência</div>
+</section>
+
+<section>
+  <h2>SAM 2: o que muda</h2>
+  <figure><img src="figuras/sam2_arquitetura.png" alt="O codificador Hiera em 4 estágios (256×256×144 a 32×32×1152), as features de 64×64×256 e as de alta resolução indo direto ao decodificador; a memória do vídeo, que não usamos" style="max-height:390px"></figure>
+  <ul class="small">
+    <li class="fragment"><strong>Codificador Hiera</strong>: hierárquico como a ResNet, também pré-treinado com MAE. As features de alta resolução vão direto ao decodificador, como as <strong>pontes da U-Net</strong>.</li>
+    <li class="fragment"><strong>Memória</strong> para vídeo (hoje, só imagens). Em imagens: mais preciso e ~<strong>6× mais rápido</strong>.</li>
+    <li class="fragment">SAM 2.1 large: codificador <strong>212 M</strong> (98% dos parâmetros), decodificador 4,2 M, prompt 6 mil.</li>
+  </ul>
+  <div class="cita">Ravi et al. (2024), SAM 2: Segment anything in images and videos · Ryali et al. (2023), Hiera · formas medidas no SAM 2.1 large</div>
+</section>
+
+<section>
+  <h2>No nosso recorte, sem treino nenhum</h2>
+  <figure><img src="figuras/sam_modos.png" alt="Referência com 78 campos e as máscaras do SAM 2.1 no modo automático, com um clique em cada campo e com a caixa de cada campo" style="max-height:330px"></figure>
+  <ul class="small">
+    <li><strong>Automático</strong> (grade de 32×32 cliques, sem dica): 14 de 78. A U-Net do Dia 3 achava <strong>17</strong>.</li>
+    <li class="fragment"><strong>1 clique</strong> no meio de cada campo: 26. <strong>A caixa</strong> de cada campo: <strong>59</strong>.</li>
+  </ul>
+  <div class="cita">SAM 2.1 large, recorte de teste spain/g4_00011_11, RGB da janela B; encontrado = IoU &gt; 0,5 com o campo; clique e caixa tirados da referência</div>
+</section>
+
+<section>
+  <h2>Na validação: 16&#8239;792 campos</h2>
+  <figure><img src="figuras/modos_icones.png" alt="Os quatro modos num campo: automático (grade de cliques), 1 clique no meio, a melhor das 3 máscaras escolhida com a referência, a caixa do campo" style="max-height:195px"></figure>
+  <div class="placar compacto" style="margin-top:.2em">
+    <div class="linha cab"><span>FTW, 204 recortes de validação</span><span>campos encontrados</span><span></span></div>
+    <div class="linha"><span class="nome">U-Net, CE + Dice (Dia 3)<small>sem dica</small></span><span class="pista"><span class="barra" style="--v:0.17"></span></span><span class="v">17%</span></div>
+    <div class="linha fragment"><span class="nome">SAM 2.1, automático<small>sem dica</small></span><span class="pista"><span class="barra" style="--v:0.147"></span></span><span class="v">15%</span></div>
+    <div class="linha fragment"><span class="nome">SAM 2.1, 1 clique por campo<small>dica: um ponto</small></span><span class="pista"><span class="barra" style="--v:0.269"></span></span><span class="v">27%</span></div>
+    <div class="linha trivial fragment"><span class="nome">o mesmo, a melhor das 3 máscaras<small>batota: escolhida com a referência</small></span><span class="pista"><span class="barra" style="--v:0.344"></span></span><span class="v">34%</span></div>
+    <div class="linha meta fragment"><span class="nome">SAM 2.1, a caixa de cada campo<small>dica: a caixa</small></span><span class="pista"><span class="barra" style="--v:0.731"></span></span><span class="v">73%</span></div>
+  </div>
+  <p class="small fragment" style="margin-top:.4em">Sem dica, o SAM não ganha da U-Net. Com uma caixa, acha <strong>3 em cada 4</strong> campos.</p>
+</section>
+
+<section>
+  <h2>E nos outros datasets?</h2>
+  <figure><img src="figuras/sam_outros.png" alt="SAM 2.1 sem treino numa lesão de pele e num rio: com um clique e com a caixa, IoU entre 0,71 e 0,73" style="max-height:240px"></figure>
+  <table class="tabela" style="margin:.2em auto 0;font-size:.66em">
+    <tr><th>SAM 2.1 sem treino, validação</th><th>automático</th><th>1 clique</th><th>caixa</th></tr>
+    <tr><td>Campos (FTW, 16&#8239;792 campos)</td><td>15%</td><td>27%</td><td>73%</td></tr>
+    <tr><td>Água (Sen1Floods11, 1&#8239;106 manchas de água)</td><td>9%</td><td>27%</td><td>71%</td></tr>
+    <tr class="destaque"><td>Pele (ISIC, 100 lesões)</td><td>13%</td><td>72%</td><td>97%</td></tr>
+  </table>
+  <p class="small fragment" style="margin-top:.4em">A lesão é "um objeto" como os das fotos. Campos e água em Sentinel-2, a 10 m por pixel, estão longe do que o SAM viu.</p>
+  <p class="ponte fragment">Dá para ensinar o SAM sem refazer o pré-treino de 1 bilhão de máscaras?</p>
+</section>
+
+<!-- ============================================================ ATO 6 -->
+<section class="divisor">
+  <div class="ato">Ato 6</div>
+  <h2>E onde ele erra? Afinar o SAM</h2>
+</section>
+
+<section>
+  <h2>O que treinar?</h2>
+  <figure><img src="figuras/afinar_opcoes.png" alt="Três afinações do SAM 2.1: só o decodificador (4,2 M treináveis), decodificador e LoRA no codificador (5,1 M), full fine-tuning do codificador e do decodificador (217 M)" style="max-height:370px"></figure>
+  <ul class="small">
+    <li class="fragment"><strong>Só o decodificador:</strong> barato; o codificador continua a ver a imagem como antes.</li>
+    <li class="fragment"><strong>Full fine-tuning:</strong> tudo, 217 M parâmetros (40× mais), com 16 recortes. Decora?</li>
+    <li class="fragment"><strong>LoRA:</strong> o meio-termo; mudar <strong>um pouco</strong> o codificador, com poucos parâmetros.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>LoRA: uma correção de posto baixo</h2>
+  <figure><img src="figuras/lora_matrizes.png" alt="y = W x + (alfa/r) B A x: W grande e congelada; B fina e alta, A larga e baixa, com posto 8" style="max-height:300px"></figure>
+  <ul class="small">
+    <li class="fragment">$W$ fica congelada; aprendemos só $B$ e $A$. O posto de $BA$ é no máximo $r = 8$: $W$ muda <strong>só em 8 direções</strong>.</li>
+    <li class="fragment">$B$ começa em <strong>zero</strong>: no início, o modelo é exatamente o SAM original.</li>
+    <li class="fragment">Nas projeções $W_Q, W_K, W_V$ dos 48 blocos do Hiera: <strong>0,9 M</strong> parâmetros novos (0,4% do codificador).</li>
+  </ul>
+  <div class="cita">Hu et al. (2022), LoRA: Low-rank adaptation of large language models</div>
+</section>
+
+<section>
+  <h2>Como treinar: prompts simulados</h2>
+  <div class="cols c1-2 meio">
+    <ul class="small">
+      <li>A cada passo: 4 recortes (girados e espelhados), até 16 campos de cada.</li>
+      <li class="fragment">Metade recebe <strong>um clique</strong> ao acaso no interior; a outra metade, <strong>a caixa</strong> com ruído.</li>
+      <li class="fragment"><strong>Perda:</strong> a do SAM (entropia cruzada + Dice, a melhor das 3, erro do IoU previsto).</li>
+      <li class="fragment">2&#8239;000 passos: ~7 min (decodificador), ~11 min (LoRA), ~13–15 min (full) numa RTX 5090.</li>
+    </ul>
+    <figure><img src="figuras/treino_prompts.png" alt="Um recorte de treino e os 16 campos sorteados, com cliques e caixas" style="max-height:290px"></figure>
+  </div>
+  <div class="caixa verde fragment"><b>A experiência</b>
+    <p class="small">As 3 afinações (decodificador, LoRA, full) no FTW com 16, 128 e os 1&#8239;958 recortes de treino, e na pele (ISIC) com 16 e 2&#8239;594 imagens; a água fica de <strong>controle</strong>: nenhum modelo é treinado nela.</p></div>
+</section>
+
+<section>
+  <h2>No FTW: 16 recortes já mudam tudo</h2>
+  <figure><img src="figuras/afinar_ftw.png" alt="Campos encontrados na validação em função do número de recortes de treino, com um clique e com a caixa, para as três afinações: decodificador, LoRA e full fine-tuning" style="max-height:340px"></figure>
+  <ul class="small">
+    <li>Clique: <strong>27% → 41%</strong> com 16 recortes, só o decodificador; 46% com LoRA, 45% com full. Com 128, ~50%; mais recortes não ajudam.</li>
+    <li class="fragment">Caixa: 73% → <strong>88%</strong>. A U-Net precisou de 1&#8239;958 recortes para chegar a 17%, sem dica.</li>
+    <li class="fragment">LoRA e full fine-tuning ficam <strong>empatados</strong> (diferença de 1 ponto), com 0,9 M contra 217 M parâmetros no codificador.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Treino e validação: quem decora?</h2>
+  <figure><img src="figuras/afinar_curvas.png" alt="Curvas de aprendizado das três afinações no FTW: campos encontrados com um clique no treino (tracejado) e na validação (contínuo), a cada 250 passos, com 16 e com 1 958 recortes" style="max-height:440px"></figure>
+  <ul class="small">
+    <li>Com <strong>16 recortes</strong>, no treino: 55% (decodificador), 70% (LoRA), <strong>77% (full)</strong>. Na validação, todos param em 39–44%.</li>
+    <li class="fragment">Com <strong>1&#8239;958 recortes</strong>, treino e validação andam juntos (~50%): não há como decorar.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>O preço de cada afinação</h2>
+  <figure><img src="figuras/afinar_custo.png" alt="Custo das três afinações com os 1 958 recortes do FTW: parâmetros treináveis 4,2, 5,1 e 216,9 milhões; memória da GPU 10,7, 20,6 e 28,3 GB; tempo 7, 11 e 13 minutos; arquivo 16, 19 e 827 MB" style="max-height:250px"></figure>
+  <div class="cols" style="grid-template-columns:1fr 1fr;gap:18px">
+    <div class="caixa verde fragment"><b>LoRA</b>
+      <ul class="small">
+        <li>a mesma qualidade do full no FTW e na pele</li>
+        <li>guarda <strong>19 MB</strong>: um SAM original + uma correção por problema</li>
+        <li>o SAM original continua lá: tirar $BA$ e pronto</li>
+      </ul></div>
+    <div class="caixa laranja fragment"><b>Full fine-tuning</b>
+      <ul class="small">
+        <li>uma cópia inteira do SAM (<strong>827 MB</strong>) por problema</li>
+        <li>mais memória: 28 GB, quase uma GPU inteira de 32 GB</li>
+        <li>decora mais com poucos dados</li>
+      </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>No recorte: antes e depois</h2>
+  <figure><img src="figuras/sam_afinado.png" alt="Referência com 78 campos e as máscaras do SAM com um clique por campo, antes e depois da afinação, e no modo automático depois da afinação" style="max-height:330px"></figure>
+  <ul class="small">
+    <li>Com um clique: <strong>26 → 41</strong> de 78. As manchas grandes (grupos de campos) somem.</li>
+    <li class="fragment">E <strong>sem dica nenhuma</strong> (automático): 25 de 78. A U-Net achava 17.</li>
+  </ul>
+  <div class="cita">SAM 2.1 large afinado com LoRA em 128 recortes do FTW; automático com o filtro do IoU previsto em 0,4 (escolhido na validação)</div>
+</section>
+
+<section>
+  <h2>O automático: o SAM afinado ficou mais honesto</h2>
+  <div class="cols c2-1 meio">
+    <figure><img src="figuras/iou_previsto.png" alt="IoU previsto pelo SAM contra o IoU real, para cada campo da validação: sem treino, previsto 0,77 e real 0,31 em média; afinado, 0,53 e 0,50" style="max-height:300px"></figure>
+    <table class="tabela fragment" style="font-size:.66em">
+      <tr><th>automático, validação</th><th>campos</th></tr>
+      <tr><td>U-Net CE + Dice (Dia 3)</td><td>17%</td></tr>
+      <tr><td>SAM sem treino (filtro 0,8)</td><td>15%</td></tr>
+      <tr><td>só decodificador (filtro 0,8)</td><td>1%</td></tr>
+      <tr><td>só decodificador (filtro 0,4)</td><td>15%</td></tr>
+      <tr class="destaque"><td>LoRA, 128 recortes (filtro 0,4)</td><td>24%</td></tr>
+    </table>
+  </div>
+  <ul class="small">
+    <li>Sem treino, o SAM prevê IoU 0,77 e acerta 0,31: <strong>otimista</strong>. Afinado, prevê 0,53 e acerta 0,50.</li>
+    <li class="fragment">O automático só fica com IoU previsto &gt; 0,8: com o SAM honesto, quase nada passa. Baixamos o filtro para 0,4 (escolhido na validação: o número honesto seria medido no teste).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Na pele: quase perfeito</h2>
+  <div class="cols meio" style="grid-template-columns:1.25fr 1fr">
+    <figure><img src="figuras/afinar_pele.png" alt="Duas lesões com um clique: sem treino o SAM pega uma mancha pequena (IoU 0,01) ou a parte escura (0,77); afinado com 16 imagens, a lesão inteira (0,95 e 0,86)" style="max-height:400px"></figure>
+    <table class="tabela" style="font-size:.62em">
+      <tr><th>100 lesões (validação)</th><th>treino</th><th>clique</th><th>caixa</th></tr>
+      <tr><td>sem treino</td><td>0</td><td>72%</td><td>97%</td></tr>
+      <tr class="fragment"><td>só decodificador</td><td>16</td><td>91%</td><td>100%</td></tr>
+      <tr class="fragment"><td>só decodificador</td><td>2&#8239;594</td><td>93%</td><td>100%</td></tr>
+      <tr class="fragment destaque"><td>+ LoRA</td><td>16</td><td>97%</td><td>100%</td></tr>
+      <tr class="fragment"><td>+ LoRA</td><td>2&#8239;594</td><td>95%</td><td>100%</td></tr>
+      <tr class="fragment"><td>full fine-tuning</td><td>16</td><td>95%</td><td>100%</td></tr>
+      <tr class="fragment"><td>full fine-tuning</td><td>2&#8239;594</td><td>96%</td><td>100%</td></tr>
+    </table>
+  </div>
+  <p class="small fragment">Com <strong>16 imagens</strong>, um clique encontra 97 das 100 lesões: o SAM aprendeu o que é "a lesão" (inteira, com a borda clara).</p>
+</section>
+
+<section>
+  <h2>O controle: e a água?</h2>
+  <figure><img src="figuras/controle_agua.png" alt="As 16 manchas de água de uma imagem e as máscaras de um clique em cada: sem treino 5 encontradas, afinado no FTW 8, afinado na pele 3, com máscaras enormes" style="max-height:270px"></figure>
+  <table class="tabela fragment" style="margin:.2em auto 0;font-size:.64em">
+    <tr><th>1&#8239;106 manchas de água (validação)</th><th>1 clique</th><th>caixa</th></tr>
+    <tr><td>SAM 2.1 sem treino</td><td>27%</td><td>71%</td></tr>
+    <tr><td>afinado no <strong>FTW</strong> (decod. / LoRA / full)</td><td>39% / 38% / 40%</td><td>75% / 76% / 77%</td></tr>
+    <tr class="destaque"><td>afinado na <strong>pele</strong> (decod. / LoRA / full)</td><td>1% / 5% / 2%</td><td>26% / 34% / 36%</td></tr>
+  </table>
+  <p class="small fragment">Nos campos, o SAM aprende algo do Sentinel-2 e melhora na água. Na pele, parece aprender que "o objeto" é uma mancha grande e <strong>esquece</strong> a água: <strong>esquecimento catastrófico</strong>.</p>
+</section>
+
+<section>
+  <h2>U-Net, MAE ou SAM: quem segmenta melhor?</h2>
+  <figure><img src="figuras/codificadores.png" alt="IoU na validação de cinco modelos nos três datasets: U-Net, MAE congelado e afinado, SAM congelado e afinado. Campos: 0,83 / 0,80 / 0,86 / 0,80 / 0,87; pele: 0,82 / 0,76 / 0,85 / 0,77 / 0,85; água: 0,63 / 0,53 / 0,62 / 0,51 / 0,72" style="max-height:400px"></figure>
+  <ul class="small">
+    <li class="fragment">A mesma tarefa (uma classe por pixel), o mesmo decodificador, o mesmo treino: muda só o <strong>codificador</strong>. Congelado, perde da U-Net; afinado, empata ou ganha: o <strong>SAM afinado</strong> fica em 1.º nos três (empatado com o MAE na pele).</li>
+    <li class="fragment">Na água, só RGB: sem o infravermelho, todos ficam longe da U-Net do Dia 3 (13 bandas).</li>
+  </ul>
+  <div class="cita">IoU na validação; RGB, 3&#8239;000 passos de 8 imagens, entropia cruzada + Dice; MAE: facebook/vit-mae-base em 512×512; SAM: codificador do SAM 2.1 large em 1024×1024, sem prompts</div>
+</section>
+
+<section>
+  <h2>Quando usar o quê?</h2>
+  <div class="cols" style="grid-template-columns:1fr 1fr 1fr;gap:18px">
+    <div class="caixa"><b>U-Net treinada</b>
+      <ul class="small">
+        <li>muitos rótulos do seu problema</li>
+        <li>sem ninguém para clicar</li>
+        <li>uma classe por pixel (área de campo, de água)</li>
+      </ul></div>
+    <div class="caixa verde fragment"><b>SAM com prompts</b>
+      <ul class="small">
+        <li>alguém clica ou desenha caixas</li>
+        <li><strong>anotação assistida</strong>: o SAM recorta, a pessoa corrige</li>
+        <li>os rótulos gerados treinam uma U-Net</li>
+      </ul></div>
+    <div class="caixa laranja fragment"><b>SAM afinado</b>
+      <ul class="small">
+        <li>poucos rótulos (16 já ajudam)</li>
+        <li>LoRA: a qualidade do full, 19 MB</li>
+        <li>objetos separados (cada campo)</li>
+        <li>cuidado: ele esquece o resto</li>
+      </ul></div>
+  </div>
+  <p class="ponte fragment">Três ferramentas. Qual usar num problema novo, e como saber se funcionou?</p>
+</section>
+
+<!-- ============================================================ ATO 7 -->
+<section class="divisor">
+  <div class="ato">Ato 7</div>
+  <h2>O placar e a pergunta de amanhã</h2>
+</section>
+
+<section>
+  <h2>O placar no fim do Dia 4</h2>
+  <table class="tabela" style="margin:.1em auto 0;font-size:.68em">
+    <tr><th>FTW, validação (204 recortes)</th><th>dica</th><th>IoU de campo</th><th>campos encontrados</th></tr>
+    <tr><td>"tudo é campo" (Dia 1)</td><td>—</td><td>0,68</td><td>—</td></tr>
+    <tr><td>k-means, 8 bandas (Dia 1)</td><td>—</td><td>0,39</td><td>—</td></tr>
+    <tr><td>CNN com pooling (Dia 2)</td><td>—</td><td>0,87</td><td>3%</td></tr>
+    <tr><td>U-Net, entropia cruzada + Dice (Dia 3)</td><td>—</td><td>0,87</td><td>17%</td></tr>
+    <tr class="fragment"><td>MAE afinado + decodificador (só RGB)</td><td>—</td><td>0,86</td><td>5%</td></tr>
+    <tr class="fragment"><td>SAM 2.1, codificador afinado + decodificador (só RGB)</td><td>—</td><td>0,87</td><td>7%</td></tr>
+    <tr class="fragment"><td>SAM 2.1, automático</td><td>—</td><td></td><td>15%</td></tr>
+    <tr class="fragment destaque"><td>SAM 2.1 afinado (LoRA, 128 recortes), automático</td><td>—</td><td></td><td>24%</td></tr>
+    <tr class="fragment"><td>SAM 2.1, 1 clique por campo: sem treino → afinado</td><td>ponto</td><td></td><td>27% → 50%</td></tr>
+    <tr class="fragment"><td>SAM 2.1, caixa de cada campo: sem treino → afinado</td><td>caixa</td><td></td><td>73% → 88%</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>O que aprendemos hoje</h2>
+  <div class="cols">
+    <ul>
+      <li><strong>Transfer learning:</strong> o pré-treino pesa onde é preciso saber o que as coisas são.</li>
+      <li><strong>Atenção:</strong> $\text{softmax}(QK^\top/\sqrt d)\,V$; cada token olha para todos.</li>
+      <li><strong>ViT:</strong> a imagem como uma frase de patches.</li>
+      <li><strong>MAE:</strong> esconder 75% e reconstruir; pré-treino sem rótulos.</li>
+    </ul>
+    <ul>
+      <li><strong>SAM:</strong> codificador caro + prompt + decodificador leve; 3 máscaras para a ambiguidade.</li>
+      <li><strong>Motor de dados:</strong> o modelo ajuda a anotar.</li>
+      <li><strong>Afinar:</strong> 16 exemplos já mudam muito; LoRA empata com o full fine-tuning, treinando 240× menos parâmetros no codificador.</li>
+      <li><strong>Controle:</strong> afinar especializa, e pode fazer esquecer.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>A pergunta de amanhã</h2>
+  <div class="cols c2-1 meio">
+    <div class="caixa laranja"><b>Um problema de vocês</b>
+      <p>Temos as ferramentas: regras clássicas (Dia 1), CNN e U-Net (Dias 2 e 3), SAM com e sem afinação (hoje).</p>
+      <p class="fragment">Num problema novo: <strong>qual</strong> método, <strong>quantos</strong> rótulos e <strong>como medir</strong> se funcionou?</p></div>
+    <div class="caixa verde fragment"><b>Dia 5</b>
+      <ul>
+        <li>Aplicações: saúde, agricultura, água e costa.</li>
+        <li>Mini-projetos dos grupos.</li>
+        <li>Linha de base, métrica, resultado.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>A seguir</h2>
+  <div class="caixa verde" style="max-width:820px;margin:0 auto"><b>Prática (90 min)</b>
+    <ul style="font-size:.72em">
+      <li>Atenção à mão, conferida com o PyTorch; o recorte em patches e tokens</li>
+      <li>SAM 2 com um clique no recorte da aula: as 3 máscaras e o IoU previsto</li>
+      <li>Corrigir com mais cliques ou com a caixa</li>
+      <li>Na validação: campos encontrados com clique e com caixa</li>
+      <li>Anotação assistida: máscaras do SAM treinam uma U-Net</li>
+      <li>Afinar o decodificador do SAM com 16 recortes</li>
+    </ul></div>
+</section>
+
+<section class="referencias">
+  <h2>Referências</h2>
+  <div class="cols" style="gap:32px">
+    <div>
+      <b>Métodos</b>
+      <ul>
+        <li>He, K. et al. (2016). Deep residual learning for image recognition. <i>CVPR</i>.</li>
+        <li>Vaswani, A. et al. (2017). Attention is all you need. <i>NeurIPS</i>.</li>
+        <li>Dosovitskiy, A. et al. (2021). An image is worth 16x16 words: Transformers for image recognition at scale. <i>ICLR</i>.</li>
+        <li>Caron, M. et al. (2021). Emerging properties in self-supervised vision transformers (DINO). <i>ICCV</i>.</li>
+        <li>He, K. et al. (2022). Masked autoencoders are scalable vision learners. <i>CVPR</i>.</li>
+        <li>Kirillov, A. et al. (2023). Segment anything. <i>ICCV</i>.</li>
+        <li>Ryali, C. et al. (2023). Hiera: A hierarchical vision transformer without the bells-and-whistles. <i>ICML</i>.</li>
+        <li>Ravi, N. et al. (2024). SAM 2: Segment anything in images and videos. arXiv:2408.00714.</li>
+        <li>Hu, E. J. et al. (2022). LoRA: Low-rank adaptation of large language models. <i>ICLR</i>.</li>
+        <li>Lin, T.-Y. et al. (2017). Focal loss for dense object detection. <i>ICCV</i>.</li>
+      </ul>
+    </div>
+    <div>
+      <b>Dados</b>
+      <ul>
+        <li>Fields of The World (FTW): Kerner, H. et al. (2025). <i>AAAI</i>. Atribuição às fontes de cada país.</li>
+        <li>Sen1Floods11: Bonafilia, D. et al. (2020). <i>CVPR Workshops</i>. CC-BY-4.0.</li>
+        <li>ISIC 2018: Codella, N. et al. (2019); HAM10000: Tschandl, P. et al. (2018). CC-BY-NC-4.0.</li>
+        <li>COCO: Lin, T.-Y. et al. (2014). <i>ECCV</i>.</li>
+        <li>EuroSAT: Helber, P. et al. (2019). <i>IEEE JSTARS</i>.</li>
+        <li>ImageNet: Deng, J. et al. (2009). <i>CVPR</i>.</li>
+      </ul>
+      <b>Modelos usados</b>
+      <ul>
+        <li>SAM 2.1 large (Meta); google/vit-base-patch16-224; facebook/dino-vits8; facebook/vit-mae-base.</li>
+      </ul>
+      <p style="margin-top:.6em">Uso só educativo, não comercial.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+
+<script src="../vendor/reveal/reveal.js"></script>
+<script src="../vendor/reveal/plugin/math.js"></script>
+<script src="../vendor/reveal/plugin/highlight.js"></script>
+<script src="../vendor/reveal/plugin/notes.js"></script>
+<script src="../vendor/reveal/plugin/zoom.js"></script>
+<script>
+{
+  Reveal.initialize({
+    width: 1280, height: 720, margin: 0.05,
+    center: false, hash: true, slideNumber: "c/t", showSlideNumber: "all",
+    transition: "fade", transitionSpeed: "fast", backgroundTransition: "none",
+    controls: false, progress: true,
+    katex: { local: "../vendor/katex" },
+    plugins: [RevealMath.KaTeX, RevealHighlight, RevealNotes, RevealZoom],
+  });
+
+  const botao = document.getElementById("botaoEcra");
+  const raiz = document.documentElement;
+  botao.addEventListener("click", () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else raiz.requestFullscreen().catch(() => {});
+    } catch (e) {}
+    botao.blur();
+  });
+  document.addEventListener("fullscreenchange", () => raiz.classList.toggle("ecra-inteiro", !!document.fullscreenElement));
+}
+</script>
+</body>
+</html>
